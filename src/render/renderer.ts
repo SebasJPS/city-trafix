@@ -1,0 +1,360 @@
+import { CAR_LEN, GRID_H, GRID_W, PIN_LIMIT } from '../sim/config';
+import type { Game } from '../sim/game';
+import type { Area, Building } from '../sim/growth';
+import { signalShows } from '../sim/junctions';
+import { DIRS, DX, DY, laneDir, laneFrom, laneOf, type Network, opposite, reverse } from '../sim/network';
+import type { Color, Control, Dir, LaneId, NodeId } from '../sim/types';
+import { type Camera, fitCamera, type Insets } from './camera';
+import { carPose, centerOf, LANE_OFFSET, type Point, rightOf } from './pose';
+import { GROUND, INK, MARK, PAINT, PAINT_DARK, ROAD, ROAD_EDGE, SIGNAL } from './theme';
+
+export interface Selection {
+  node: NodeId | null;
+  lane: LaneId | null;
+  roadPreview: [NodeId, NodeId] | null;
+  /** Strassenmodus: Raster und eigene Stücke zeigen */
+  roadMode: boolean;
+}
+
+const ROAD_W = 0.62;
+const DRIVE_W = 0.4;
+const ALL_NODES = Array.from({ length: GRID_W * GRID_H }, (_, n) => n);
+
+export class Renderer {
+  camera: Camera = { scale: 1, ox: 0, oy: 0 };
+  insets: Insets = { top: 0, bottom: 0 };
+  private readonly ctx: CanvasRenderingContext2D;
+  private width = 0;
+  private height = 0;
+  private shown: Area | null = null;
+
+  constructor(private readonly canvas: HTMLCanvasElement) {
+    this.ctx = canvas.getContext('2d')!;
+    this.resize();
+  }
+
+  resize(): void {
+    const { clientWidth: w, clientHeight: h } = this.canvas;
+    const dpr = window.devicePixelRatio || 1;
+    this.width = w;
+    this.height = h;
+    this.canvas.width = Math.round(w * dpr);
+    this.canvas.height = Math.round(h * dpr);
+  }
+
+  /** Vergisst den Ausschnitt, damit ein neues Spiel nicht langsam heranzoomt. */
+  resetView(): void {
+    this.shown = null;
+  }
+
+  draw(game: Game, sel: Selection, lag = 0): void {
+    this.follow(game.area);
+    const { ctx, camera } = this;
+    const dpr = this.canvas.width / Math.max(1, this.width);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = GROUND;
+    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    const s = camera.scale * dpr;
+    ctx.setTransform(s, 0, 0, s, camera.ox * dpr, camera.oy * dpr);
+
+    if (sel.roadMode) this.drawGrid(game);
+    this.drawRoads(game.net);
+    if (sel.roadMode) this.drawOwnRoads(game);
+    this.drawSelection(game.net, sel);
+    this.drawOneWays(game.net);
+    this.drawControls(game);
+    this.drawCars(game, lag);
+    for (const b of game.buildings) if (b.kind === 'house') this.drawHouse(b);
+    for (const d of game.destinations) this.drawDestination(d.building, d.pins, d.overflow, game.time);
+  }
+
+  /** Zoomt sanft auf die wachsende Baufläche. */
+  private follow(target: Area): void {
+    const now = this.shown ?? target;
+    const near = (a: number, b: number) => (Math.abs(b - a) < 0.005 ? b : a + (b - a) * 0.04);
+    this.shown = {
+      x0: near(now.x0, target.x0),
+      y0: near(now.y0, target.y0),
+      x1: near(now.x1, target.x1),
+      y1: near(now.y1, target.y1),
+    };
+    this.camera = fitCamera(this.width, this.height, this.shown, this.insets);
+  }
+
+  // --- Strassen ---
+
+  private drawRoads(net: Network): void {
+    const streets = new Path2D();
+    const drives = new Path2D();
+    for (const n of ALL_NODES) {
+      if (net.isStreet(n)) addStreetTile(streets, net.streetArms(n), centerOf(n));
+      if (net.isBuilding(n)) {
+        const c = centerOf(n);
+        for (const d of net.drivewayArms(n)) {
+          drives.moveTo(c.x, c.y);
+          drives.lineTo(c.x + DX[d], c.y + DY[d]);
+        }
+      }
+    }
+    const { ctx } = this;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.save();
+    ctx.translate(0, 0.05);
+    this.stroke(streets, ROAD_EDGE, ROAD_W + 0.08);
+    this.stroke(drives, ROAD_EDGE, DRIVE_W + 0.08);
+    ctx.restore();
+    this.stroke(drives, ROAD, DRIVE_W);
+    this.stroke(streets, ROAD, ROAD_W);
+  }
+
+  private stroke(path: Path2D, color: string, width: number): void {
+    this.ctx.strokeStyle = color;
+    this.ctx.lineWidth = width;
+    this.ctx.stroke(path);
+  }
+
+  private line(a: Point, b: Point, color: string, width: number): void {
+    const p = new Path2D();
+    p.moveTo(a.x, a.y);
+    p.lineTo(b.x, b.y);
+    this.stroke(p, color, width);
+  }
+
+  private dot(p: Point, r: number, color: string): void {
+    this.ctx.fillStyle = color;
+    this.ctx.beginPath();
+    this.ctx.arc(p.x, p.y, r, 0, 2 * Math.PI);
+    this.ctx.fill();
+  }
+
+  private drawGrid(game: Game): void {
+    const { x0, y0, x1, y1 } = game.area;
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) this.dot({ x: x + 0.5, y: y + 0.5 }, 0.05, ROAD_EDGE);
+    }
+  }
+
+  private drawOwnRoads(game: Game): void {
+    for (const n of ALL_NODES) {
+      for (const d of game.net.streetArms(n)) {
+        if (d !== 1 && d !== 2) continue;
+        const m = n + DX[d] + DY[d] * GRID_W;
+        if (game.isOwnRoad(n, m)) this.line(centerOf(n), centerOf(m), '#cfe3ee', ROAD_W * 0.6);
+      }
+    }
+  }
+
+  private drawSelection(net: Network, sel: Selection): void {
+    if (sel.lane !== null && net.hasLane(sel.lane)) {
+      const p = new Path2D();
+      for (const l of net.segment(sel.lane)) {
+        const [a, d] = [centerOf(laneFrom(l)), laneDir(l)];
+        p.moveTo(a.x, a.y);
+        p.lineTo(a.x + DX[d], a.y + DY[d]);
+      }
+      this.stroke(p, 'rgba(59,130,184,0.22)', ROAD_W);
+    }
+    if (sel.node !== null) this.dot(centerOf(sel.node), 0.5, 'rgba(59,130,184,0.25)');
+    if (sel.roadPreview) {
+      const [a, b] = sel.roadPreview;
+      const color = net.canAddStreet(a, b) ? 'rgba(59,130,184,0.5)' : 'rgba(224,72,62,0.4)';
+      this.line(centerOf(a), centerOf(b), color, ROAD_W * 0.8);
+    }
+  }
+
+  private drawOneWays(net: Network): void {
+    for (const n of ALL_NODES) {
+      for (const d of net.streetArms(n)) {
+        const l = laneOf(n, d);
+        if (!net.isOpen(reverse(l))) this.drawArrow(centerOf(n), d);
+      }
+    }
+  }
+
+  private drawArrow(from: Point, d: Dir): void {
+    const { ctx } = this;
+    ctx.save();
+    ctx.translate(from.x + DX[d] / 2, from.y + DY[d] / 2);
+    ctx.rotate(((d - 1) * Math.PI) / 2);
+    const p = new Path2D('M-0.1 -0.13 L0.08 0 L-0.1 0.13');
+    this.stroke(p, '#5b7f95', 0.07);
+    ctx.restore();
+  }
+
+  // --- Regeln ---
+
+  private drawControls(game: Game): void {
+    for (const n of ALL_NODES) {
+      if (game.net.isJunction(n)) {
+        this.drawControl(n, game.controlAt(n), game.net.streetArms(n), game.time);
+      }
+    }
+  }
+
+  private drawControl(n: NodeId, c: Control, arms: readonly Dir[], time: number): void {
+    const o = centerOf(n);
+    if (c.kind === 'roundabout') {
+      this.dot(o, 0.5, ROAD);
+      this.dot(o, 0.16, ROAD_EDGE);
+      this.dot({ x: o.x, y: o.y - 0.02 }, 0.13, '#a8c39a');
+      return;
+    }
+    if (c.kind === 'rightOfWay' && c.stops.length === 0) {
+      this.dot(o, 0.06, ROAD_EDGE);
+      return;
+    }
+    for (const arm of arms) {
+      const line = this.stopLine(o, arm);
+      if (c.kind === 'signal') {
+        const shows = signalShows(c, time, arm);
+        this.line(line.a, line.b, SIGNAL[shows], 0.07);
+        this.dot(line.sign, 0.14, INK);
+        this.dot(line.sign, 0.09, SIGNAL[shows]);
+      } else if (c.kind === 'priority') {
+        if (c.main.includes(arm)) {
+          this.polygon(line.sign, 4, 0.16, ROAD, 0);
+          this.polygon(line.sign, 4, 0.11, SIGNAL.yellow, 0);
+        } else {
+          this.dashedLine(line.a, line.b);
+          this.polygon(line.sign, 3, 0.16, SIGNAL.red, Math.PI / 2);
+          this.polygon(line.sign, 3, 0.09, ROAD, Math.PI / 2);
+        }
+      } else if (c.kind === 'rightOfWay' && c.stops.includes(arm)) {
+        this.line(line.a, line.b, SIGNAL.red, 0.07);
+        this.polygon(line.sign, 8, 0.15, ROAD, Math.PI / 8);
+        this.polygon(line.sign, 8, 0.12, SIGNAL.red, Math.PI / 8);
+      }
+    }
+  }
+
+  /** Haltelinie auf der rechten Spur eines Arms und der Platz für das Schild daneben. */
+  private stopLine(o: Point, arm: Dir): { a: Point; b: Point; sign: Point } {
+    const r = rightOf(opposite(arm));
+    const at = (side: number): Point => ({
+      x: o.x + DX[arm] * 0.38 + r.x * side,
+      y: o.y + DY[arm] * 0.38 + r.y * side,
+    });
+    return { a: at(LANE_OFFSET - 0.09), b: at(LANE_OFFSET + 0.09), sign: at(0.44) };
+  }
+
+  private dashedLine(a: Point, b: Point): void {
+    this.ctx.save();
+    this.ctx.lineCap = 'butt';
+    this.ctx.setLineDash([0.05, 0.04]);
+    this.line(a, b, MARK, 0.06);
+    this.ctx.restore();
+  }
+
+  private polygon(p: Point, sides: number, r: number, color: string, turn: number): void {
+    const { ctx } = this;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    for (let i = 0; i < sides; i++) {
+      const a = turn + (i * 2 * Math.PI) / sides;
+      ctx.lineTo(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r);
+    }
+    ctx.fill();
+  }
+
+  // --- Autos und Gebäude ---
+
+  private drawCars(game: Game, lag: number): void {
+    const { ctx } = this;
+    for (const car of game.traffic.cars) {
+      const p = carPose(car, lag);
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.angle);
+      this.box(-CAR_LEN / 2, -0.065, CAR_LEN, 0.13, 0.04, PAINT[car.color]);
+      this.box(0.01, -0.05, 0.05, 0.1, 0.02, PAINT_DARK[car.color]);
+      ctx.restore();
+    }
+  }
+
+  private box(x: number, y: number, w: number, h: number, r: number, color: string): void {
+    this.ctx.fillStyle = color;
+    this.ctx.beginPath();
+    this.ctx.roundRect(x, y, w, h, r);
+    this.ctx.fill();
+  }
+
+  private drawHouse(b: Building): void {
+    const c = centerOf(b.node);
+    this.box(c.x - 0.28, c.y - 0.2, 0.56, 0.52, 0.12, 'rgba(90,75,50,0.18)');
+    this.box(c.x - 0.28, c.y - 0.28, 0.56, 0.56, 0.12, PAINT_DARK[b.color]);
+    this.box(c.x - 0.28, c.y - 0.28, 0.56, 0.48, 0.12, PAINT[b.color]);
+    this.symbol(b.color, { x: c.x, y: c.y - 0.04 }, 0.1, 'rgba(255,255,255,0.85)');
+  }
+
+  private drawDestination(b: Building, pins: number, overflow: number, time: number): void {
+    const { ctx } = this;
+    const c = centerOf(b.node);
+    const alarm = overflow > 0 && pins > PIN_LIMIT;
+    this.box(c.x - 0.42, c.y - 0.32, 0.84, 0.8, 0.2, 'rgba(90,75,50,0.2)');
+    this.box(c.x - 0.42, c.y - 0.42, 0.84, 0.84, 0.2, PAINT_DARK[b.color]);
+    this.box(c.x - 0.42, c.y - 0.42, 0.84, 0.76, 0.2, PAINT[b.color]);
+    this.dot({ x: c.x, y: c.y - 0.04 }, 0.24, ROAD);
+    this.symbol(b.color, { x: c.x, y: c.y - 0.04 }, 0.13, PAINT[b.color]);
+    if (overflow > 0) {
+      const pulse = alarm ? 0.03 * Math.sin(time * 6) : 0;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, 0.62 + pulse, 0, 2 * Math.PI);
+      ctx.strokeStyle = 'rgba(51,48,43,0.12)';
+      ctx.lineWidth = 0.1;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, 0.62 + pulse, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * overflow);
+      ctx.strokeStyle = SIGNAL.red;
+      ctx.stroke();
+    }
+    this.drawPins(c, pins);
+  }
+
+  /** Fahrtwünsche als Punkte über dem Ziel, über dem Limit werden sie rot. */
+  private drawPins(c: Point, pins: number): void {
+    const shown = Math.min(pins, 12);
+    for (let i = 0; i < shown; i++) {
+      const row = Math.floor(i / 6);
+      const inRow = Math.min(6, shown - row * 6);
+      const p = { x: c.x + ((i % 6) - (inRow - 1) / 2) * 0.16, y: c.y - 0.56 - row * 0.16 };
+      this.dot(p, 0.075, ROAD);
+      this.dot(p, 0.055, i >= PIN_LIMIT ? SIGNAL.red : INK);
+    }
+  }
+
+  /** Jede Farbe hat eine eigene Form, damit sie auch ohne Farbsehen erkennbar ist. */
+  private symbol(color: Color, c: Point, r: number, paint: string): void {
+    switch (color) {
+      case 'red':
+        return this.dot(c, r * 0.9, paint);
+      case 'blue':
+        return this.box(c.x - r * 0.8, c.y - r * 0.8, r * 1.6, r * 1.6, r * 0.2, paint);
+      case 'yellow':
+        return this.polygon({ x: c.x, y: c.y + r * 0.15 }, 3, r * 1.15, paint, -Math.PI / 2);
+      case 'green':
+        return this.polygon(c, 4, r * 1.15, paint, 0);
+      case 'purple':
+        this.box(c.x - r, c.y - r * 0.32, r * 2, r * 0.64, r * 0.2, paint);
+        return this.box(c.x - r * 0.32, c.y - r, r * 0.64, r * 2, r * 0.2, paint);
+    }
+  }
+}
+
+/** Kurven rund, alles andere gerade von der Mitte zum Rand. */
+function addStreetTile(path: Path2D, arms: readonly Dir[], c: Point): void {
+  const edge = (d: Dir): Point => ({ x: c.x + DX[d] / 2, y: c.y + DY[d] / 2 });
+  if (arms.length === 2 && arms[1] !== opposite(arms[0]!)) {
+    const [a, b] = [edge(arms[0]!), edge(arms[1]!)];
+    path.moveTo(a.x, a.y);
+    path.quadraticCurveTo(c.x, c.y, b.x, b.y);
+    return;
+  }
+  for (const d of DIRS) {
+    if (!arms.includes(d)) continue;
+    const e = edge(d);
+    path.moveTo(c.x, c.y);
+    path.lineTo(e.x, e.y);
+  }
+}
