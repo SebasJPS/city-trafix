@@ -169,10 +169,10 @@ test('Umbauen in der Pause', () => {
 
 test('HUD zeigt Stand und meldet Bedienung', () => {
   const game = new Game(1);
-  const on = { pause: vi.fn(), speed: vi.fn(), roadMode: vi.fn() };
+  const on = { pause: vi.fn(), speed: vi.fn(), roadMode: vi.fn(), overview: vi.fn() };
   const hud = new Hud(root, on);
   game.score = 17;
-  hud.update(game, { best: 99, paused: false, speed: 1, roadMode: false });
+  hud.update(game, { best: 99, paused: false, speed: 1, roadMode: false, zoomed: false });
   expect(root.querySelector('[data-hud="score"]')!.textContent).toBe('17');
   expect(root.querySelector('[data-hud="best"]')!.textContent).toBe('99');
   expect(root.querySelector('[data-stock="signal"]')!.textContent).toContain('1');
@@ -182,4 +182,10 @@ test('HUD zeigt Stand und meldet Bedienung', () => {
   expect(on.pause).toHaveBeenCalledOnce();
   expect(on.speed).toHaveBeenCalledWith(3);
   expect(on.roadMode).toHaveBeenCalledOnce();
+  const overview = root.querySelector<HTMLElement>('[data-action="overview"]')!;
+  expect(overview.hidden).toBe(true);
+  hud.update(game, { best: 99, paused: false, speed: 1, roadMode: false, zoomed: true });
+  expect(overview.hidden).toBe(false);
+  click('[data-action="overview"]');
+  expect(on.overview).toHaveBeenCalledOnce();
 });

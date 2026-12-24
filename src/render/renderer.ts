@@ -4,7 +4,16 @@ import type { Area, Building } from '../sim/growth';
 import { signalShows } from '../sim/junctions';
 import { DIRS, DX, DY, laneDir, laneFrom, laneOf, type Network, opposite, reverse } from '../sim/network';
 import type { Color, Control, Dir, LaneId, NodeId } from '../sim/types';
-import { type Camera, cityView, fitCamera, type Insets, keepVisible } from './camera';
+import {
+  type Camera,
+  cityView,
+  clampCamera,
+  edgeMarker,
+  fitCamera,
+  type Insets,
+  keepVisible,
+  zoomAt,
+} from './camera';
 import { carPose, centerOf, LANE_OFFSET, type Point, rightOf } from './pose';
 import { GROUND, INK, MARK, PAINT, PAINT_DARK, ROAD, ROAD_EDGE, SIGNAL } from './theme';
 
@@ -18,6 +27,10 @@ export interface Selection {
 
 const ROAD_W = 0.62;
 const DRIVE_W = 0.4;
+/** Grösster Massstab in Pixeln pro Feld */
+const MAX_SCALE = 80;
+/** Näher als so beim Ausschnitt der ganzen Stadt gilt als ganz herausgezoomt. */
+const FIT_TOLERANCE = 1.01;
 const ALL_NODES = Array.from({ length: GRID_W * GRID_H }, (_, n) => n);
 
 export class Renderer {
@@ -29,6 +42,11 @@ export class Renderer {
   private width = 0;
   private height = 0;
   private shown: Area | null = null;
+  private fitted: Camera = this.camera;
+  /** Vom Spieler gewählter Ausschnitt, null folgt der Stadt. */
+  private chosen: Camera | null = null;
+  /** Läuft nach «Ganze Stadt» sanft zum ganzen Ausschnitt zurück. */
+  private returning = false;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!;
@@ -47,6 +65,30 @@ export class Renderer {
   /** Vergisst den Ausschnitt, damit ein neues Spiel nicht langsam heranzoomt. */
   resetView(): void {
     this.shown = null;
+    this.chosen = null;
+    this.returning = false;
+  }
+
+  get zoomed(): boolean {
+    return this.chosen !== null && !this.returning;
+  }
+
+  /** Ohne `at` zoomt es um die Bildmitte. */
+  zoom(factor: number, at: Point = { x: this.width / 2, y: this.height / 2 }): void {
+    const min = this.fitted.scale;
+    const next = zoomAt(this.chosen ?? this.fitted, at, factor, min, Math.max(min, MAX_SCALE));
+    this.chosen = next.scale > min * FIT_TOLERANCE ? next : null;
+    this.returning = false;
+  }
+
+  pan(dx: number, dy: number): void {
+    if (!this.chosen) return;
+    this.chosen = { ...this.chosen, ox: this.chosen.ox + dx, oy: this.chosen.oy + dy };
+    this.returning = false;
+  }
+
+  showAll(): void {
+    this.returning = this.chosen !== null;
   }
 
   draw(game: Game, sel: Selection, lag = 0): void {
@@ -68,6 +110,10 @@ export class Renderer {
     this.drawCars(game, lag);
     for (const b of game.buildings) if (b.kind === 'house') this.drawHouse(b);
     for (const d of game.destinations) this.drawDestination(d.building, d.pins, d.overflow, game.time);
+    if (this.chosen) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      this.drawEdgeMarkers(game);
+    }
   }
 
   /** Zoomt sanft mit der wachsenden Stadt hinaus. */
@@ -80,10 +126,45 @@ export class Renderer {
       x1: near(now.x1, target.x1),
       y1: near(now.y1, target.y1),
     };
-    const fitted = fitCamera(this.width, this.height, this.shown, this.insets);
+    this.fitted = fitCamera(this.width, this.height, this.shown, this.insets);
+    if (this.chosen && this.returning) {
+      const { chosen, fitted } = this;
+      const step = (a: number, b: number) => a + (b - a) * 0.2;
+      this.chosen = {
+        scale: step(chosen.scale, fitted.scale),
+        ox: step(chosen.ox, fitted.ox),
+        oy: step(chosen.oy, fitted.oy),
+      };
+      if (this.chosen.scale <= fitted.scale * FIT_TOLERANCE) this.chosen = null;
+    } else if (this.chosen) {
+      this.chosen = clampCamera(this.chosen, this.width, this.height, this.shown, this.insets);
+    }
+    if (!this.chosen) this.returning = false;
+    const base = this.chosen ?? this.fitted;
     this.camera = this.focus
-      ? keepVisible(fitted, centerOf(this.focus.node), this.insets.top + 24, this.focus.bottom)
-      : fitted;
+      ? keepVisible(base, centerOf(this.focus.node), this.insets.top + 24, this.focus.bottom)
+      : base;
+  }
+
+  /** Pfeile am Bildrand zu Zielen, die ausserhalb des Bildes überlaufen. */
+  private drawEdgeMarkers(game: Game): void {
+    const { ctx } = this;
+    const view = { w: this.width, h: this.height, insets: this.insets };
+    for (const { building, overflow } of game.destinations) {
+      const m = overflow > 0 ? edgeMarker(this.camera, centerOf(building.node), view) : null;
+      if (!m) continue;
+      const tip = { x: m.x + Math.cos(m.angle) * 22, y: m.y + Math.sin(m.angle) * 22 };
+      this.polygon(tip, 3, 9, PAINT_DARK[building.color], m.angle);
+      this.dot(m, 19, ROAD);
+      this.dot(m, 15, PAINT[building.color]);
+      this.symbol(building.color, m, 7, ROAD);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, 17, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * overflow);
+      ctx.strokeStyle = SIGNAL.red;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+    }
   }
 
   // --- Strassen ---

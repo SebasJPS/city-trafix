@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { cityView, fitCamera, keepVisible, toScreen, toWorld } from '../src/render/camera';
+import { cityView, clampCamera, edgeMarker, fitCamera, keepVisible, toScreen, toWorld, zoomAt } from '../src/render/camera';
 import { START_AREA } from '../src/sim/config';
 import { Game } from '../src/sim/game';
 import { nodeAt } from '../src/sim/network';
@@ -59,4 +59,41 @@ test('keepVisible schiebt nur, wenn der Punkt verdeckt wäre, und behält den Ma
   expect(toScreen(moved, low.x, low.y).y).toBeCloseTo(200, 6);
   const high = toWorld(cam, 100, 120);
   expect(keepVisible(cam, high, 80, 200)).toEqual(cam);
+});
+
+test('Zoom hält den Punkt unter dem Zeiger fest und bleibt in den Grenzen', () => {
+  const cam = fitCamera(800, 600, areas[0]!);
+  const before = toWorld(cam, 200, 150);
+  const near = zoomAt(cam, { x: 200, y: 150 }, 2, cam.scale, 80);
+  expect(near.scale).toBeCloseTo(cam.scale * 2, 6);
+  expect(toWorld(near, 200, 150).x).toBeCloseTo(before.x, 6);
+  expect(toWorld(near, 200, 150).y).toBeCloseTo(before.y, 6);
+  expect(zoomAt(cam, { x: 0, y: 0 }, 1000, cam.scale, 80).scale).toBe(80);
+  expect(zoomAt(near, { x: 0, y: 0 }, 0.001, cam.scale, 80).scale).toBe(cam.scale);
+});
+
+test('Verschieben endet am Stadtrand, und was ganz hineinpasst, bleibt zentriert', () => {
+  const insets = { top: 70, bottom: 90 };
+  const area = areas[0]!;
+  const far = clampCamera({ scale: 60, ox: 9999, oy: -99999 }, 800, 600, area, insets);
+  expect(toScreen(far, area.x0, 0).x).toBeCloseTo(8, 6);
+  expect(toScreen(far, 0, area.y1 + 1).y).toBeCloseTo(600 - 90 - 8, 6);
+  const fitted = fitCamera(800, 600, area, insets);
+  const back = clampCamera({ ...fitted, ox: 500, oy: 500 }, 800, 600, area, insets);
+  expect(back.ox).toBeCloseTo(fitted.ox, 6);
+  expect(back.oy).toBeCloseTo(fitted.oy, 6);
+});
+
+test('Randpfeil nur für Ziele ausserhalb des Bildes', () => {
+  const view = { w: 800, h: 600, insets: { top: 70, bottom: 90 } };
+  const cam = { scale: 60, ox: 0, oy: 0 };
+  expect(edgeMarker(cam, { x: 5, y: 5 }, view)).toBeNull();
+  const right = edgeMarker(cam, { x: 30, y: 5 }, view)!;
+  expect(right.x).toBeLessThan(800);
+  expect(right.x).toBeGreaterThan(740);
+  expect(Math.abs(right.angle)).toBeLessThan(0.3);
+  const up = edgeMarker({ ...cam, oy: -600 }, { x: 6, y: 1 }, view)!;
+  expect(up.y).toBeGreaterThan(70);
+  expect(up.y).toBeLessThan(130);
+  expect(up.angle).toBeLessThan(0);
 });

@@ -1,4 +1,5 @@
 import { Loop } from './loop';
+import type { Point } from './render/pose';
 import { Renderer, type Selection } from './render/renderer';
 import { Game, type Result } from './sim/game';
 import { laneFrom, laneTo } from './sim/network';
@@ -11,6 +12,8 @@ import { REASON_TEXT, showToast } from './ui/messages';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#city')!;
 const ui = document.querySelector<HTMLElement>('#ui')!;
+
+const KEY_ZOOM = 1.4;
 
 let game = newGame();
 let best = loadHighscore();
@@ -25,7 +28,7 @@ const loop = new Loop(
   (lag) => renderer.draw(game, selection, lag),
 );
 const panel = new JunctionPanel(ui, () => (selection.node = null));
-const hud = new Hud(ui, { pause: togglePause, speed: setSpeed, roadMode: toggleRoadMode });
+const hud = new Hud(ui, { pause: togglePause, speed: setSpeed, roadMode: toggleRoadMode, overview: showAll });
 
 function newGame(): Game {
   return new Game(Math.floor(Math.random() * 2 ** 31));
@@ -47,6 +50,16 @@ function toggleRoadMode(): void {
   if (selection.roadMode) {
     showToast(ui, 'Ziehe von einer Strasse aus. Tippe auf ein eigenes Stück, um es zu entfernen.');
   }
+}
+
+function showAll(): void {
+  panel.close();
+  renderer.showAll();
+}
+
+function zoom(factor: number, at?: Point): void {
+  panel.close(); // es stünde sonst nicht mehr bei seiner Kreuzung
+  renderer.zoom(factor, at);
 }
 
 /** Zeigt den Grund, wenn ein Befehl abgelehnt wurde. */
@@ -83,6 +96,13 @@ attachInput(canvas, {
     if (game.net.isStreet(a) && game.net.streetArms(a).some((d) => laneTo(a * 4 + d) === b)) return true;
     return report(game.addRoad(a, b));
   },
+  pan(dx, dy) {
+    if (!renderer.zoomed) return;
+    panel.close();
+    canvas.style.cursor = 'grabbing';
+    renderer.pan(dx, dy);
+  },
+  zoom: (at, factor) => zoom(factor, at),
 });
 
 window.addEventListener('keydown', (e) => {
@@ -93,6 +113,9 @@ window.addEventListener('keydown', (e) => {
     togglePause();
   } else if (e.key === '1') setSpeed(1);
   else if (e.key === '2') setSpeed(3);
+  else if (e.key === '+' || e.key === '=') zoom(KEY_ZOOM);
+  else if (e.key === '-') zoom(1 / KEY_ZOOM);
+  else if (e.key === '0') showAll();
   else if (e.key === 'Escape') {
     if (panel.node !== null) panel.close();
     else if (selection.roadMode) toggleRoadMode();
@@ -151,7 +174,7 @@ function tick(now: number): void {
   loop.speed = paused || dialogOpen || game.status !== 'running' ? 0 : speed;
   loop.frame(now);
   followStatus();
-  hud.update(game, { best, paused, speed, roadMode: selection.roadMode });
+  hud.update(game, { best, paused, speed, roadMode: selection.roadMode, zoomed: renderer.zoomed });
   requestAnimationFrame(tick);
 }
 

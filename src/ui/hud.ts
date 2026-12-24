@@ -1,6 +1,6 @@
 import type { Game } from '../sim/game';
 import type { Item } from '../sim/rewards';
-import { FAST_ICON, ITEM_ICON, PAUSE_ICON, PLAY_ICON } from './icons';
+import { FAST_ICON, ITEM_ICON, OVERVIEW_ICON, PAUSE_ICON, PLAY_ICON } from './icons';
 import { ITEM_NAME } from './messages';
 
 export interface HudState {
@@ -8,12 +8,14 @@ export interface HudState {
   paused: boolean;
   speed: 1 | 3;
   roadMode: boolean;
+  zoomed: boolean;
 }
 
 export interface HudHandlers {
   pause(): void;
   speed(s: 1 | 3): void;
   roadMode(): void;
+  overview(): void;
 }
 
 const STOCK: readonly Item[] = ['stop', 'priority', 'signal', 'roundabout', 'oneWay'];
@@ -25,6 +27,7 @@ const stockItem = (item: Item) =>
 export class Hud {
   private readonly top = document.createElement('header');
   private readonly bottom = document.createElement('footer');
+  private readonly overview = document.createElement('button');
   private last = '';
 
   constructor(root: HTMLElement, on: HudHandlers) {
@@ -42,7 +45,16 @@ export class Hud {
         <button data-action="normal" aria-pressed="false" title="Normal (1)">${PLAY_ICON}<span class="sr">Normal</span></button>
         <button data-action="fast" aria-pressed="false" title="Schnell (2)">${FAST_ICON}<span class="sr">Schnell</span></button>
       </div>`;
-    root.append(this.top, this.bottom);
+    this.overview.className = 'overview';
+    this.overview.dataset.action = 'overview';
+    this.overview.title = 'Ganze Stadt (0)';
+    this.overview.hidden = true;
+    this.overview.innerHTML = `${OVERVIEW_ICON}<span>Ganze Stadt</span>`;
+    this.overview.addEventListener('click', () => {
+      this.overview.blur();
+      on.overview();
+    });
+    root.append(this.top, this.bottom, this.overview);
     this.bottom.addEventListener('click', (e) => {
       const button = (e.target as Element).closest<HTMLButtonElement>('[data-action]');
       if (!button) return;
@@ -73,6 +85,7 @@ export class Hud {
     this.press('normal', !state.paused && state.speed === 1);
     this.press('fast', !state.paused && state.speed === 3);
     this.press('road', state.roadMode);
+    this.overview.hidden = !state.zoomed;
   }
 
   private set(bar: HTMLElement, name: string, text: string): void {

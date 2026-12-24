@@ -30,4 +30,5 @@ export const PLAY_ICON = svg('<path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/
 export const FAST_ICON = svg(
   '<path d="M4 6.5v11l7.5-5.5zM12.5 6.5v11L20 12z" fill="currentColor"/>',
 );
+export const OVERVIEW_ICON = svg('<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>');
 export const CLOSE_ICON = svg('<path d="m6 6 12 12M18 6 6 18"/>');
