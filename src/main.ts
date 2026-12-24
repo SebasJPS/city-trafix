@@ -3,9 +3,9 @@ import { Renderer, type Selection } from './render/renderer';
 import { Game, type Result } from './sim/game';
 import { laneFrom, laneTo } from './sim/network';
 import { showGameOver, showReward, showStart } from './ui/dialogs';
-import { loadHighscore, saveHighscore } from './ui/highscore';
+import { loadHighscore, saveHighscore, saveOnLeave } from './ui/highscore';
 import { Hud } from './ui/hud';
-import { attachInput, hitTest } from './ui/input';
+import { attachInput, nearestEdge } from './ui/input';
 import { JunctionPanel } from './ui/junctionPanel';
 import { REASON_TEXT, showToast } from './ui/messages';
 
@@ -17,8 +17,6 @@ let best = loadHighscore();
 let speed: 1 | 3 = 1;
 let paused = false;
 let dialogOpen = false;
-/** Platz für das Kreuzungspanel auf schmalen Schirmen. */
-const PANEL_SHEET = 460;
 const selection: Selection = { node: null, lane: null, roadPreview: null, roadMode: false };
 
 const renderer = new Renderer(canvas);
@@ -26,10 +24,7 @@ const loop = new Loop(
   () => game.step(),
   (lag) => renderer.draw(game, selection, lag),
 );
-const panel = new JunctionPanel(ui, () => {
-  selection.node = null;
-  layout();
-});
+const panel = new JunctionPanel(ui, () => (selection.node = null));
 const hud = new Hud(ui, { pause: togglePause, speed: setSpeed, roadMode: toggleRoadMode });
 
 function newGame(): Game {
@@ -75,14 +70,14 @@ attachInput(canvas, {
     if (hit.kind === 'junction' && hit.node !== wasOpen) {
       panel.open(game, hit.node, at);
       selection.node = hit.node;
-      layout();
     } else if (hit.kind === 'street') {
       report(game.cycleOneWay(hit.lane));
     }
   },
-  tapRoad(p) {
-    const hit = hitTest(game.net, p.x, p.y);
-    if (hit.kind === 'street') report(game.removeRoad(laneFrom(hit.lane), laneTo(hit.lane)));
+  tapRoad(p, reach) {
+    const own = nearestEdge(game.net, p.x, p.y, reach, (a, b) => game.isOwnRoad(a, b));
+    const lane = own ?? nearestEdge(game.net, p.x, p.y, reach, () => true);
+    if (lane !== null) report(game.removeRoad(laneFrom(lane), laneTo(lane)));
   },
   dragRoad(a, b) {
     if (game.net.isStreet(a) && game.net.streetArms(a).some((d) => laneTo(a * 4 + d) === b)) return true;
@@ -107,8 +102,7 @@ window.addEventListener('keydown', (e) => {
 function layout(): void {
   const compact = window.innerHeight <= 480;
   const narrow = window.innerWidth <= 620;
-  // Auf schmalen Schirmen liegt das Panel unten, die Stadt rückt dann darüber.
-  const below = narrow ? (panel.node === null ? 124 : PANEL_SHEET) : 88;
+  const below = narrow ? 124 : 88;
   renderer.insets = compact ? { top: 48, bottom: 56 } : { top: 72, bottom: below };
   renderer.resize();
 }
@@ -144,7 +138,16 @@ function followStatus(): void {
   });
 }
 
+/** Auf schmalen Schirmen liegt das Panel unten, die gewählte Kreuzung bleibt darüber sichtbar. */
+function focusSelection(): void {
+  const covers = panel.node !== null && window.innerWidth <= 620;
+  renderer.focus = covers
+    ? { node: panel.node!, bottom: window.innerHeight - panel.height - 32 }
+    : null;
+}
+
 function tick(now: number): void {
+  focusSelection();
   loop.speed = paused || dialogOpen || game.status !== 'running' ? 0 : speed;
   loop.frame(now);
   followStatus();
@@ -152,6 +155,7 @@ function tick(now: number): void {
   requestAnimationFrame(tick);
 }
 
+saveOnLeave(() => game.score);
 dialogOpen = true;
 showStart(ui, () => (dialogOpen = false));
 requestAnimationFrame(tick);

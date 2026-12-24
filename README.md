@@ -21,7 +21,7 @@ Umbauen geht auch in der Pause. Nach jeder Woche wählst du eine von zwei Belohn
 ```bash
 npm install
 npm run dev      # Entwicklungsserver
-npm test         # alle Tests, rund 30 Sekunden
+npm test         # alle Tests, rund 2 Minuten (viele simulierte Partien)
 npm run build    # statische Website in dist/
 npm run preview  # dist/ lokal ansehen
 ```

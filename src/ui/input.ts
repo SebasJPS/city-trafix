@@ -1,7 +1,6 @@
 import { type Camera, toWorld } from '../render/camera';
-import type { Point } from '../render/pose';
-import { rightOf } from '../render/pose';
-import { DX, DY, dirBetween, laneOf, type Network, nodeAt, reverse } from '../sim/network';
+import { centerOf, type Point, rightOf } from '../render/pose';
+import { DX, DY, dirBetween, laneOf, laneTo, type Network, nodeAt, reverse } from '../sim/network';
 import type { Dir, LaneId, NodeId } from '../sim/types';
 
 export type Hit =
@@ -38,27 +37,59 @@ export function hitTest(net: Network, wx: number, wy: number): Hit {
   return { kind: 'street', lane: dx * r.x + dy * r.y >= 0 ? lane : reverse(lane) };
 }
 
+/** So weit reicht eine Kreuzung in die Strasse hinein, wenn der Finger auf der Strasse liegt. */
+const JUNCTION_OVER_STREET = 0.7;
+
 /**
- * Wie hitTest, aber mit Spielraum in Feldern: zuerst die nächste Kreuzung, dann die
- * nächste Strasse. So lassen sich kleine Felder auch mit dem Finger treffen.
+ * Wie hitTest, aber mit Spielraum in Feldern: es zählt das nächste Strassenfeld. So lassen
+ * sich kleine Felder mit dem Finger treffen, ohne dass Kreuzungen kurze Strassen verdecken.
  */
 export function hitNear(net: Network, wx: number, wy: number, reach: number): Hit {
   const exact = hitTest(net, wx, wy);
   if (exact.kind === 'junction' || reach <= 0) return exact;
-  const around: { node: NodeId; dist: number }[] = [];
+  const max = exact.kind === 'street' ? Math.min(reach, JUNCTION_OVER_STREET) : reach;
+  let near: { node: NodeId; dist: number } | null = null;
+  for (const node of tilesWithin(wx, wy, max)) {
+    if (!net.isStreet(node) || (exact.kind === 'street' && !net.isJunction(node))) continue;
+    const c = centerOf(node);
+    const dist = Math.hypot(c.x - wx, c.y - wy);
+    if (dist <= max && (!near || dist < near.dist)) near = { node, dist };
+  }
+  if (!near) return exact;
+  if (net.isJunction(near.node)) return { kind: 'junction', node: near.node };
+  return { kind: 'street', lane: laneOf(near.node, net.streetArms(near.node)[0]!) };
+}
+
+function tilesWithin(wx: number, wy: number, reach: number): NodeId[] {
+  const tiles: NodeId[] = [];
   for (let y = Math.floor(wy - reach); y <= wy + reach; y++) {
     for (let x = Math.floor(wx - reach); x <= wx + reach; x++) {
-      const node = nodeAt(x, y);
-      const dist = Math.hypot(x + 0.5 - wx, y + 0.5 - wy);
-      if (node >= 0 && dist <= reach && net.isStreet(node)) around.push({ node, dist });
+      if (nodeAt(x, y) >= 0) tiles.push(nodeAt(x, y));
     }
   }
-  around.sort((a, b) => a.dist - b.dist);
-  const junction = around.find((a) => net.isJunction(a.node));
-  if (junction) return { kind: 'junction', node: junction.node };
-  const near = around[0];
-  if (exact.kind === 'street' || !near) return exact;
-  return { kind: 'street', lane: laneOf(near.node, net.streetArms(near.node)[0]!) };
+  return tiles;
+}
+
+/** Nächstes Strassenstück in Reichweite, das `accept` erfüllt. */
+export function nearestEdge(
+  net: Network,
+  wx: number,
+  wy: number,
+  reach: number,
+  accept: (a: NodeId, b: NodeId) => boolean,
+): LaneId | null {
+  let best: { lane: LaneId; dist: number } | null = null;
+  for (const a of tilesWithin(wx, wy, reach + 1)) {
+    for (const d of net.streetArms(a)) {
+      const lane = laneOf(a, d);
+      if ((d !== 1 && d !== 2) || !accept(a, laneTo(lane))) continue;
+      const c = centerOf(a);
+      const along = Math.min(1, Math.max(0, (wx - c.x) * DX[d] + (wy - c.y) * DY[d]));
+      const dist = Math.hypot(wx - c.x - DX[d] * along, wy - c.y - DY[d] * along);
+      if (dist <= reach && (!best || dist < best.dist)) best = { lane, dist };
+    }
+  }
+  return best?.lane ?? null;
 }
 
 /** Felder, die eine Bewegung neu betritt, auch wenn der Zeiger mehrere überspringt. */
@@ -83,8 +114,8 @@ export interface InputHandlers {
   tap(hit: Hit, at: Point): void;
   /** Mauszeiger ohne gedrückte Taste */
   hover(hit: Hit): void;
-  /** Tippen im Strassenmodus */
-  tapRoad(world: Point): void;
+  /** Tippen im Strassenmodus, `reach` ist der Spielraum in Feldern */
+  tapRoad(world: Point, reach: number): void;
   /** Ziehen von Feld zu Feld. true, wenn es ab b weitergehen kann. */
   dragRoad(a: NodeId, b: NodeId): boolean;
 }
@@ -132,8 +163,9 @@ export function attachInput(canvas: HTMLCanvasElement, on: InputHandlers): void 
     active = null;
     if (moved) return;
     const p = local(e);
-    if (on.roadMode()) on.tapRoad(world(p));
-    else on.tap(hitAt(p, e.pointerType === 'mouse' ? 0 : TOUCH_REACH), p);
+    const reach = e.pointerType === 'mouse' ? 0 : TOUCH_REACH;
+    if (on.roadMode()) on.tapRoad(world(p), Math.max(STREET_HIT, reach / on.camera().scale));
+    else on.tap(hitAt(p, reach), p);
   });
 
   canvas.addEventListener('pointercancel', () => (active = null));

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { cityView, fitCamera, toScreen, toWorld } from '../src/render/camera';
+import { cityView, fitCamera, keepVisible, toScreen, toWorld } from '../src/render/camera';
 import { START_AREA } from '../src/sim/config';
 import { Game } from '../src/sim/game';
 import { nodeAt } from '../src/sim/network';
@@ -49,4 +49,14 @@ test('Ausschnitt umfasst die gebaute Stadt mit Rand, mindestens die Startfläche
     expect(Math.floor(n / 32)).toBeGreaterThanOrEqual(view.y0);
     expect(Math.floor(n / 32)).toBeLessThanOrEqual(view.y1);
   }
+});
+
+test('keepVisible schiebt nur, wenn der Punkt verdeckt wäre, und behält den Massstab', () => {
+  const cam = fitCamera(320, 568, areas[0]!);
+  const low = { x: 10, y: 19 };
+  const moved = keepVisible(cam, low, 80, 200);
+  expect(moved.scale).toBe(cam.scale);
+  expect(toScreen(moved, low.x, low.y).y).toBeCloseTo(200, 6);
+  const high = toWorld(cam, 100, 120);
+  expect(keepVisible(cam, high, 80, 200)).toEqual(cam);
 });

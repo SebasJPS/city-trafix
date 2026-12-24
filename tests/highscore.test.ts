@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { loadHighscore, saveHighscore } from '../src/ui/highscore';
+import { loadHighscore, saveHighscore, saveOnLeave } from '../src/ui/highscore';
 
 beforeEach(() => localStorage.clear());
 afterEach(() => vi.unstubAllGlobals());
@@ -31,4 +31,15 @@ test('gar kein Speicher stört nicht', () => {
   vi.stubGlobal('localStorage', undefined);
   expect(loadHighscore()).toBe(0);
   expect(() => saveHighscore(5)).not.toThrow();
+});
+
+test('beim Verlassen der Seite wird der laufende Stand gesichert', () => {
+  let score = 40;
+  saveOnLeave(() => score);
+  window.dispatchEvent(new Event('pagehide'));
+  expect(loadHighscore()).toBe(40);
+  score = 55;
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+  document.dispatchEvent(new Event('visibilitychange'));
+  expect(loadHighscore()).toBe(55);
 });

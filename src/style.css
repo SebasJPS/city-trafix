@@ -183,6 +183,8 @@ input:focus-visible {
   border-radius: 20px;
   background: #fffdf8;
   box-shadow: 0 8px 28px rgb(90 75 50 / 0.24);
+  max-height: calc(100vh - 168px);
+  overflow: auto;
 }
 
 .panel .close {
@@ -297,6 +299,7 @@ input:focus-visible {
 }
 
 .sheet {
+  outline: none;
   width: min(460px, 100%);
   padding: 28px;
   border-radius: 28px;
@@ -378,6 +381,7 @@ input:focus-visible {
 
 .toast {
   position: fixed;
+  z-index: 1;
   left: 50%;
   bottom: calc(92px + env(safe-area-inset-bottom));
   max-width: calc(100vw - 32px);
@@ -434,6 +438,7 @@ input:focus-visible {
     top: auto !important;
     bottom: 8px;
     width: auto;
+    max-height: 62vh;
   }
 
   .toast {

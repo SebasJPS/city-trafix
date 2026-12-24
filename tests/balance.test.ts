@@ -3,6 +3,7 @@ import { DT } from '../src/sim/config';
 import { Game } from '../src/sim/game';
 import { createStartCity, growBuilding, growStreet } from '../src/sim/growth';
 import { defaultControl } from '../src/sim/junctions';
+import { laneOf, laneTo } from '../src/sim/network';
 import { createRng } from '../src/sim/rng';
 import { Traffic } from '../src/sim/traffic';
 import { autoPlay } from './helpers/autoPlayer';
@@ -75,18 +76,62 @@ test('200 Autos rechnen schnell genug und bleiben kollisionsfrei', () => {
   expect(ms).toBeLessThan(6000);
 });
 
-test('ein Stau löst sich auf, wenn keine neuen Autos kommen', () => {
-  const left = SEEDS.map((seed) => {
-    const g = new Game(seed);
-    while (g.status !== 'over') {
-      autoPlay(g);
-      g.step();
-    }
-    for (let i = 0; i < 300 / DT && g.traffic.cars.length > 0; i++) {
-      g.traffic.step(DT, g.time + i * DT);
-      if (i % 30 === 0) assertNoOverlap(g.traffic);
-    }
-    return g.traffic.cars.length;
+/** Setzt zusätzlich alle `every` Sekunden irgendeine Einbahn, also auch ungeschickte. */
+function withRandomOneWays(seed: number, every = 10): (g: Game) => void {
+  const rng = createRng(seed + 1000);
+  let next = every;
+  return (g) => {
+    autoPlay(g);
+    if (g.time < next || g.status !== 'running') return;
+    next += every;
+    g.inventory.oneWay = Math.max(1, g.inventory.oneWay);
+    const lanes = Array.from({ length: 640 }, (_, n) => n).flatMap((n) =>
+      g.net.streetArms(n).map((d) => laneOf(n, d)),
+    );
+    g.cycleOneWay(rng.pick(lanes));
+  };
+}
+
+describe('ein Stau löst sich auf, wenn keine neuen Autos kommen', () => {
+  test.each([
+    ['ohne Einbahnen', () => autoPlay],
+    ['mit zufälligen Einbahnen', (seed: number) => withRandomOneWays(seed)],
+  ])('%s', (_name, player) => {
+    const left = Array.from({ length: 16 }, (_, seed) => {
+      const g = new Game(seed);
+      const act = player(seed);
+      while (g.status !== 'over' && g.time < MAX_S) {
+        act(g);
+        g.step();
+      }
+      for (let i = 0; i < 600 / DT && g.traffic.cars.length > 0; i++) {
+        g.traffic.step(DT, g.time + i * DT);
+        if (i % 30 === 0) assertNoOverlap(g.traffic);
+      }
+      return g.traffic.cars.length;
+    });
+    expect(left).toEqual(left.map(() => 0));
   });
-  expect(left).toEqual(SEEDS.map(() => 0));
+});
+
+test('kein Auto bekommt an einer Kreuzung Einfahrt gegen eine Einbahn', () => {
+  let checked = 0;
+  for (let seed = 0; seed < 40; seed++) {
+    const g = new Game(seed);
+    const act = withRandomOneWays(seed, 1.5);
+    const known = new Map<number, number | null>();
+    while (g.status !== 'over' && g.time < 500) {
+      act(g);
+      g.step();
+      for (const c of g.traffic.cars) {
+        if (c.granted !== null && known.get(c.id) !== c.granted && g.net.isJunction(c.granted)) {
+          const i = laneTo(c.route[c.leg]!) === c.granted ? c.leg + 1 : c.leg;
+          expect(g.net.isOpen(c.route[i]!)).toBe(true);
+          checked++;
+        }
+        known.set(c.id, c.granted);
+      }
+    }
+  }
+  expect(checked).toBeGreaterThan(1000);
 });

@@ -48,6 +48,7 @@ export class JunctionPanel {
   node: NodeId | null = null;
   private el: HTMLElement | null = null;
   private game: Game | null = null;
+  private anchor: Point = { x: 0, y: 0 };
 
   constructor(
     private readonly root: HTMLElement,
@@ -71,8 +72,13 @@ export class JunctionPanel {
     el.addEventListener('input', (e) => this.onInput(e));
     this.el = el;
     this.root.append(el);
+    this.anchor = at;
     this.render();
-    this.place(at);
+  }
+
+  /** Höhe, die das Panel gerade einnimmt. */
+  get height(): number {
+    return this.el?.offsetHeight ?? 0;
   }
 
   close(): void {
@@ -84,7 +90,8 @@ export class JunctionPanel {
   }
 
   /** Neben der Kreuzung, aber immer ganz im Bild. Auf schmalen Schirmen regelt das CSS. */
-  private place(at: Point): void {
+  private place(): void {
+    const at = this.anchor;
     const { offsetWidth: w, offsetHeight: h } = this.el!;
     const [vw, vh] = [window.innerWidth, window.innerHeight];
     const left = at.x + 48 + w < vw - 12 ? at.x + 48 : at.x - 48 - w;
@@ -97,6 +104,7 @@ export class JunctionPanel {
       ? ['option', 'arm'].map((k) => [k, document.activeElement!.getAttribute(`data-${k}`)] as const)
       : [];
     this.renderContent();
+    this.place();
     for (const [k, v] of focused) {
       if (v !== null) this.el!.querySelector<HTMLElement>(`[data-${k}="${v}"]`)?.focus();
     }

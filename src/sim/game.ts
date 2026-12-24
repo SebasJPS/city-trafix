@@ -364,6 +364,8 @@ export class Game {
     const canTouch = (n: NodeId) => this.isQuiet(n);
     if (this.time >= this.nextStreet) {
       const grown = growStreet(this.net, this.growthRng, this.area, canTouch);
+      // Eine neue Kreuzung kann einen Einbahnabschnitt teilen, den ein Auto noch fertig fährt.
+      if (grown) this.traffic.rerouteAll();
       this.nextStreet = this.time + (grown ? STREET_EVERY : GROWTH_RETRY);
     }
     if (this.time >= this.nextBuilding) {

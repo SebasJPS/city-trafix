@@ -19,3 +19,11 @@ export function saveHighscore(score: number): void {
     // Privater Modus oder gesperrter Speicher: das Spiel läuft ohne Bestwert weiter.
   }
 }
+
+/** Sichert den laufenden Stand, wenn die Seite verlassen oder in den Hintergrund gelegt wird. */
+export function saveOnLeave(score: () => number): void {
+  window.addEventListener('pagehide', () => saveHighscore(score()));
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') saveHighscore(score());
+  });
+}

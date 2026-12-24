@@ -8,7 +8,7 @@ function showDialog(root: HTMLElement, html: string, onPick: (button: HTMLButton
   el.className = 'dialog';
   el.setAttribute('role', 'dialog');
   el.setAttribute('aria-modal', 'true');
-  el.innerHTML = `<div class="sheet">${html}</div>`;
+  el.innerHTML = `<div class="sheet" tabindex="-1">${html}</div>`;
   let picked = false;
   el.addEventListener('click', (e) => {
     const button = (e.target as Element).closest('button');
@@ -18,7 +18,8 @@ function showDialog(root: HTMLElement, html: string, onPick: (button: HTMLButton
     onPick(button);
   });
   root.append(el);
-  el.querySelector('button')?.focus({ preventScroll: true });
+  // Nicht der erste Knopf: die Leertaste ist auch Pause und würde ihn sonst versehentlich drücken.
+  el.querySelector<HTMLElement>('.sheet')!.focus({ preventScroll: true });
 }
 
 export function showStart(root: HTMLElement, onStart: () => void): void {

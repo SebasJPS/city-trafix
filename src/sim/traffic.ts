@@ -8,6 +8,7 @@ import {
   JAM_COST,
   JUNCTION_R,
   REROUTE_AFTER,
+  RING_AFTER,
 } from './config';
 import { type Candidate, entrySpeed, mayEnter } from './junctions';
 import { DIRS, laneDir, laneOf, laneTo, type Network, opposite } from './network';
@@ -53,6 +54,7 @@ interface Request {
 export class Traffic {
   readonly cars: Car[] = [];
   private lanes = new Map<LaneId, Car[]>();
+  private nextRingCheck = 0;
 
   constructor(
     private readonly net: Network,
@@ -87,6 +89,10 @@ export class Traffic {
   /** Bewegt alle Autos um dt und gibt die angekommenen zurück, die schon entfernt sind. */
   step(dt: number, time: number): Car[] {
     this.grantEntries(time);
+    if (time >= this.nextRingCheck) {
+      this.nextRingCheck = time + 1;
+      this.releaseRings();
+    }
     const speeds = this.cars.map((c) => this.nextSpeed(c, dt));
     const arrived: Car[] = [];
     this.cars.forEach((car, i) => {
@@ -196,6 +202,55 @@ export class Traffic {
     return this.roomOn(exit) - heading * PITCH >= CLEARED;
   }
 
+  /**
+   * Stehen Kolonnen im Kreis, wartet jede auf Platz hinter der nächsten und nichts geht mehr.
+   * Dann rücken alle Kolonnen des Rings gleichzeitig um ein Auto vor, notfalls auch bei Rot.
+   */
+  private releaseRings(): void {
+    const checked = new Set<Car>();
+    for (const start of this.cars) {
+      const path: Car[] = [];
+      let car: Car | null = start.waitedS >= RING_AFTER ? start : null;
+      while (car && !checked.has(car)) {
+        checked.add(car);
+        path.push(car);
+        car = this.blockerOf(car);
+      }
+      const from = car ? path.indexOf(car) : -1;
+      if (from < 0) continue;
+      const ring = path.slice(from);
+      const nodes = ring.map((c) => laneTo(c.route[c.leg]!));
+      const free = nodes.every(
+        (n, i) => nodes.indexOf(n) === i && !this.cars.some((c) => c.granted === n),
+      );
+      if (!free) continue;
+      ring.forEach((c, i) => {
+        c.granted = nodes[i]!;
+        c.grantedBy = this.controlAt(nodes[i]!);
+      });
+    }
+  }
+
+  /** Vorderstes Auto der Kolonne, die einem wartenden Auto die Ausfahrt versperrt. */
+  private blockerOf(car: Car): Car | null {
+    const node = laneTo(car.route[car.leg]!);
+    if (car.granted !== null || !this.net.isGated(node) || this.exitIsFree(car, [])) return null;
+    let lane: LaneId | null = car.route[car.leg + 1]!;
+    while (lane !== null && !this.net.isGated(laneTo(lane))) lane = this.continuation(lane);
+    const front = lane === null ? undefined : this.carsOnLane(lane)[0];
+    return front && front.granted === null && front.waitedS >= RING_AFTER ? front : null;
+  }
+
+  /** Einzige Fortsetzung hinter einem Feld ohne Vortrittsregel, null am Ende der Strasse. */
+  private continuation(lane: LaneId): LaneId | null {
+    const node = laneTo(lane);
+    if (this.net.isBuilding(node)) return null;
+    const on = DIRS.map((d) => laneOf(node, d)).find(
+      (l) => this.net.hasLane(l) && laneDir(l) !== opposite(laneDir(lane)),
+    );
+    return on ?? null;
+  }
+
   /** So weit kann die Front eines weiteren Autos auf der Spur sicher vorrücken. */
   private roomOn(lane: LaneId): number {
     const node = laneTo(lane);
@@ -206,10 +261,8 @@ export class Traffic {
       return last.pos + brakingDistance(last.speed) - PITCH;
     }
     if (this.net.isGated(node)) return STOP_LINE;
-    const on = DIRS.map((d) => laneOf(node, d)).find(
-      (l) => this.net.hasLane(l) && laneDir(l) !== opposite(laneDir(lane)),
-    );
-    const next = on === undefined ? undefined : this.rearmost(on);
+    const on = this.continuation(lane);
+    const next = on === null ? undefined : this.rearmost(on);
     return next ? 1 + next.pos + brakingDistance(next.speed) - PITCH : Infinity;
   }
 

@@ -4,7 +4,7 @@ import type { Area, Building } from '../sim/growth';
 import { signalShows } from '../sim/junctions';
 import { DIRS, DX, DY, laneDir, laneFrom, laneOf, type Network, opposite, reverse } from '../sim/network';
 import type { Color, Control, Dir, LaneId, NodeId } from '../sim/types';
-import { type Camera, cityView, fitCamera, type Insets } from './camera';
+import { type Camera, cityView, fitCamera, type Insets, keepVisible } from './camera';
 import { carPose, centerOf, LANE_OFFSET, type Point, rightOf } from './pose';
 import { GROUND, INK, MARK, PAINT, PAINT_DARK, ROAD, ROAD_EDGE, SIGNAL } from './theme';
 
@@ -23,6 +23,8 @@ const ALL_NODES = Array.from({ length: GRID_W * GRID_H }, (_, n) => n);
 export class Renderer {
   camera: Camera = { scale: 1, ox: 0, oy: 0 };
   insets: Insets = { top: 0, bottom: 0 };
+  /** Kreuzung, die trotz eines Panels von unten sichtbar bleiben soll */
+  focus: { node: NodeId; bottom: number } | null = null;
   private readonly ctx: CanvasRenderingContext2D;
   private width = 0;
   private height = 0;
@@ -78,7 +80,10 @@ export class Renderer {
       x1: near(now.x1, target.x1),
       y1: near(now.y1, target.y1),
     };
-    this.camera = fitCamera(this.width, this.height, this.shown, this.insets);
+    const fitted = fitCamera(this.width, this.height, this.shown, this.insets);
+    this.camera = this.focus
+      ? keepVisible(fitted, centerOf(this.focus.node), this.insets.top + 24, this.focus.bottom)
+      : fitted;
   }
 
   // --- Strassen ---

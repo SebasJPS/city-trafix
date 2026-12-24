@@ -39,6 +39,13 @@ export const toScreen = (c: Camera, x: number, y: number) => ({
   y: y * c.scale + c.oy,
 });
 
+/** Schiebt den Ausschnitt senkrecht, bis der Punkt zwischen `top` und `bottom` liegt. */
+export function keepVisible(c: Camera, world: { x: number; y: number }, top: number, bottom: number): Camera {
+  const { y } = toScreen(c, world.x, world.y);
+  const wanted = Math.max(top, Math.min(bottom, y));
+  return wanted === y ? c : { ...c, oy: c.oy + wanted - y };
+}
+
 /** Ausschnitt um die gebaute Stadt mit einem Feld Rand, nie kleiner als die Startfläche. */
 export function cityView(net: Network): Area {
   const view = { ...START_AREA };

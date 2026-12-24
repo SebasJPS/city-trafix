@@ -91,6 +91,20 @@ describe('Kreuzungspanel', () => {
     expect(game.inventory.stop).toBe(2);
   });
 
+  test('bleibt im Bild, auch wenn es wächst', () => {
+    // jsdom kennt kein Layout: mit Skizze ist das Panel höher als ohne.
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.querySelector('.sketch') ? 450 : 290;
+    });
+    const game = new Game(4);
+    const node = grownUntil(game, 2)[0]!;
+    new JunctionPanel(root).open(game, node, { x: 100, y: window.innerHeight - 100 });
+    click('[data-option="stop"]');
+    const top = parseFloat(root.querySelector<HTMLElement>('.panel')!.style.top);
+    expect(top + 450).toBeLessThanOrEqual(window.innerHeight);
+    vi.restoreAllMocks();
+  });
+
   test('schliessen', () => {
     const { panel } = openPanel();
     panel.close();
@@ -113,6 +127,11 @@ test('Belohnung bucht einmal bei schnellem Doppelklick', () => {
   expect(picks).toEqual([0]);
   expect(game.week).toBe(2);
   expect(root.querySelector('.dialog')).toBeNull();
+});
+
+test('die Leertaste wählt keine Belohnung, wenn der Dialog gerade erscheint', () => {
+  showReward(root, 1, [{ signal: 2 }, { oneWay: 4 }], () => {});
+  expect(document.activeElement).toBe(root.querySelector('.sheet'));
 });
 
 test('Spielende zeigt Punkte, Bestwert und Neustart', () => {
