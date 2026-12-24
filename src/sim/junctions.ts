@@ -1,5 +1,6 @@
 import { CAR_SPEED, RIGHT_OF_WAY_SPEED, ROUNDABOUT_SPEED, SIGNAL_CLEAR, STOP_HOLD } from './config';
-import type { Control, Dir, Movement } from './types';
+import type { Network } from './network';
+import type { Control, Dir, Movement, NodeId } from './types';
 
 export interface Candidate {
   movement: Movement;
@@ -110,4 +111,10 @@ export function mayEnter(
 export function entrySpeed(c: Control): number {
   if (c.kind === 'rightOfWay') return RIGHT_OF_WAY_SPEED;
   return c.kind === 'roundabout' ? ROUNDABOUT_SPEED : CAR_SPEED;
+}
+
+/** Regel eines Felds ohne Eingriff: Zufahrten warten, sonst rechts vor links. */
+export function defaultControl(net: Network, n: NodeId): Control {
+  const minor = net.drivewayArms(n);
+  return minor.length > 0 ? { kind: 'driveway', minor } : { kind: 'rightOfWay', stops: [] };
 }
