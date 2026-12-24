@@ -118,7 +118,7 @@ test('vier Autos blockieren sich: nur das am längsten wartende fährt', () => {
 });
 
 test('Tempo auf der Kreuzung', () => {
-  expect(entrySpeed(right)).toBe(1);
+  expect(entrySpeed(right)).toBe(0.45);
   expect(entrySpeed(roundabout)).toBe(1.2);
   expect(entrySpeed(priority)).toBe(2);
   expect(entrySpeed(signalControl)).toBe(2);

@@ -2,4 +2,33 @@
 
 # City Trafix
 
-Created in [T3 Code](https://t3.codes).
+Ein Verkehrsspiel für den Browser im Stil von Mini Motorways. Die Stadt wächst von selbst, du regelst den Verkehr. Das Spiel endet, wenn an einem Ziel zu viele Fahrten zu lange warten.
+
+## Bedienung
+
+| Aktion | Wirkung |
+|---|---|
+| Auf eine Kreuzung tippen | Rechts vor links, Stopp, Vorfahrt, Ampel oder Kreisel wählen |
+| Auf eine Strasse tippen | Einbahn setzen, nochmals tippen dreht sie um, ein drittes Mal entfernt sie |
+| Strassenmodus, dann ziehen | Eigene Strassenstücke bauen, Antippen entfernt sie |
+| Leertaste, `1`, `2` | Pause, normales Tempo, schnelles Tempo |
+| `Esc` | Panel schliessen oder Strassenmodus verlassen |
+
+Umbauen geht auch in der Pause. Nach jeder Woche wählst du eine von zwei Belohnungen. Der Bestwert bleibt in deinem Browser gespeichert.
+
+## Entwicklung
+
+```bash
+npm install
+npm run dev      # Entwicklungsserver
+npm test         # alle Tests, rund 30 Sekunden
+npm run build    # statische Website in dist/
+npm run preview  # dist/ lokal ansehen
+```
+
+- `src/sim`: Spiellogik ohne Browserzugriff. Alle Balancewerte stehen in `src/sim/config.ts`.
+- `src/render`: Darstellung auf dem Canvas.
+- `src/ui`: Bedienung und Texte.
+- Mit `?stress=200` spult der Entwicklungsserver vor, bis 200 Autos fahren.
+
+Entwurf und Umsetzungsplan liegen in `docs/superpowers`.

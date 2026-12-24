@@ -10,9 +10,12 @@ import {
   GRID_W,
   GROWTH_RETRY,
   HOUSES_PER_DEST,
+  MIN_HOUSES_PER_DEST,
   OVERFLOW_S,
   PIN_EVERY,
+  PIN_GROWTH,
   PIN_LIMIT,
+  PIN_RAMP_S,
   RAMP_WEEKS,
   RECOVER_S,
   START_AREA,
@@ -26,7 +29,7 @@ import { defaultControl } from './junctions';
 import { DIRS, laneBetween, laneOf, type Network, reverse } from './network';
 import { type Inventory, type Item, offerRewards, type Reward } from './rewards';
 import { createRng, type Rng } from './rng';
-import { driveOut, findRoute, reachableBuildings } from './routing';
+import { distancesTo, driveOut, findRoute, reachableBuildings } from './routing';
 import { type Car, Traffic } from './traffic';
 import type { Color, Control, LaneId, NodeId, SelectableControl } from './types';
 
@@ -49,6 +52,8 @@ export interface Destination {
   overflow: number;
   /** Autos, die schon unterwegs hierher sind */
   assigned: number;
+  /** Spielzeit beim Einzug */
+  since: number;
   nextPin: number;
 }
 
@@ -338,8 +343,10 @@ export class Game {
 
   // --- Wachstum ---
 
-  private ramp([from, to]: readonly [number, number]): number {
-    return lerp(from, to, (this.time / WEEK_S) / (RAMP_WEEKS - 1));
+  private pinInterval(since: number): number {
+    const [from, to] = PIN_EVERY;
+    const byAge = lerp(from, to, (this.time - since) / PIN_RAMP_S);
+    return byAge / (1 + PIN_GROWTH * (this.week - 1));
   }
 
   private moveIn(b: Building): void {
@@ -347,8 +354,9 @@ export class Game {
     if (b.kind === 'house') {
       this.houses.push({ building: b, free: CARS_PER_HOUSE });
     } else {
-      const nextPin = this.time + this.ramp(PIN_EVERY) / 2;
-      this.destinations.push({ building: b, pins: 0, overflow: 0, assigned: 0, nextPin });
+      const since = this.time;
+      const nextPin = since + this.pinInterval(since) / 2;
+      this.destinations.push({ building: b, pins: 0, overflow: 0, assigned: 0, since, nextPin });
     }
   }
 
@@ -373,25 +381,34 @@ export class Game {
         this.moveIn(b);
         if (this.wantedColors[0] === color) this.wantedColors.shift();
       }
-      // Einer neuen Farbe folgen sofort Häuser, sonst staut sich ihr Ziel ohne Schuld des Spielers.
-      const urgent = b?.kind === 'dest';
-      this.nextBuilding =
-        this.time + (b && !urgent ? this.ramp(BUILDING_EVERY) : GROWTH_RETRY);
+      const [from, to] = BUILDING_EVERY;
+      const usual = lerp(from, to, this.time / WEEK_S / (RAMP_WEEKS - 1));
+      // Ohne genug Häuser staut sich ein Ziel ohne Schuld des Spielers.
+      const urgent = this.neediest().ratio < MIN_HOUSES_PER_DEST;
+      this.nextBuilding = this.time + (b && !urgent ? usual : GROWTH_RETRY);
     }
   }
 
-  /** Neue Farben zuerst, dann die Farbe mit den wenigsten Häusern pro Ziel. */
+  /** Neue Farben zuerst, dann Häuser, wo sie fehlen, sonst ein weiteres Ziel. */
   private nextWanted(): { kind: Building['kind']; color: Color } {
     const fresh = this.wantedColors[0];
     if (fresh) return { kind: 'dest', color: fresh };
+    const { color, ratio } = this.neediest();
+    return { kind: ratio >= HOUSES_PER_DEST ? 'dest' : 'house', color };
+  }
+
+  /** Farbe mit den wenigsten Häusern pro Ziel, bei Gleichstand die mit den wenigsten Zielen. */
+  private neediest(): { color: Color; ratio: number } {
     const count = (list: readonly { building: Building }[], c: Color) =>
       list.filter((x) => x.building.color === c).length;
-    const ratios = COLORS.filter((c) => count(this.destinations, c) > 0).map((color) => ({
-      color,
-      ratio: count(this.houses, color) / count(this.destinations, color),
-    }));
-    const lowest = ratios.reduce((a, b) => (b.ratio < a.ratio ? b : a));
-    return { kind: lowest.ratio >= HOUSES_PER_DEST ? 'dest' : 'house', color: lowest.color };
+    return COLORS.map((color) => {
+      const dests = count(this.destinations, color);
+      return { color, dests, ratio: count(this.houses, color) / dests };
+    })
+      .filter((x) => x.dests > 0)
+      .reduce((a, b) =>
+        b.ratio < a.ratio || (b.ratio === a.ratio && b.dests < a.dests) ? b : a,
+      );
   }
 
   // --- Fahrten ---
@@ -400,7 +417,7 @@ export class Game {
     for (const d of this.destinations) {
       if (this.time < d.nextPin) continue;
       d.pins++;
-      d.nextPin = this.time + this.ramp(PIN_EVERY) * (0.8 + 0.4 * this.demandRng.next());
+      d.nextPin = this.time + this.pinInterval(d.since) * (0.8 + 0.4 * this.demandRng.next());
     }
   }
 
@@ -409,12 +426,15 @@ export class Game {
     this.nextDispatch = this.time + DISPATCH_EVERY;
     for (const d of this.destinations) {
       if (d.pins <= d.assigned) continue;
-      const ready = this.houses
-        .filter((h) => h.free > 0 && h.building.color === d.building.color)
-        .map((house) => ({ house, route: this.routeBetween(house.building, d.building) }))
-        .sort((a, b) => a.route.length - b.route.length);
-      for (const { house, route } of ready) {
+      const ready = this.houses.filter(
+        (h) => h.free > 0 && h.building.color === d.building.color && this.canLeave(h.building.node),
+      );
+      if (ready.length === 0) continue;
+      const cost = distancesTo(this.net, d.building.node, this.traffic.jamCost);
+      ready.sort((a, b) => cost.get(a.building.node)! - cost.get(b.building.node)!);
+      for (const house of ready) {
         if (d.pins <= d.assigned) break;
+        const route = this.routeBetween(house.building, d.building);
         const id = this.nextCar;
         const { color, node: home } = house.building;
         const dest = d.building.node;
@@ -424,6 +444,10 @@ export class Game {
         d.assigned++;
       }
     }
+  }
+
+  private canLeave(building: NodeId): boolean {
+    return this.traffic.carsOnLane(driveOut(this.net, building)).length === 0;
   }
 
   private routeBetween(from: Building, to: Building): LaneId[] {
@@ -446,9 +470,7 @@ export class Game {
 
   private sendHome(): void {
     this.parked = this.parked.filter(({ car, until }) => {
-      if (this.time < until || this.traffic.carsOnLane(driveOut(this.net, car.dest)).length > 0) {
-        return true;
-      }
+      if (this.time < until || !this.canLeave(car.dest)) return true;
       const route = findRoute(this.net, driveOut(this.net, car.dest), car.home, this.traffic.jamCost)!;
       const { id, color, home, dest } = car;
       return !this.traffic.trySpawn({ id, color, home, dest, phase: 'toHome', route });

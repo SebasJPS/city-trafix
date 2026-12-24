@@ -5,7 +5,7 @@ export const DT = 1 / 30;
 
 /** Tempo in Feldern pro Sekunde. */
 export const CAR_SPEED = 2.0;
-export const RIGHT_OF_WAY_SPEED = 1.0;
+export const RIGHT_OF_WAY_SPEED = 0.45;
 export const ROUNDABOUT_SPEED = 1.2;
 /** Räumzeit zwischen zwei Ampelphasen in Sekunden. */
 export const SIGNAL_CLEAR = 1;
@@ -54,11 +54,17 @@ export const REWARDS = [
 export const GREEN_MIN = 2;
 export const GREEN_MAX = 12;
 
-/** Abstände in Sekunden, die von Woche 1 bis `RAMP_WEEKS` vom ersten zum zweiten Wert sinken. */
-export const BUILDING_EVERY = [14, 6] as const;
-export const PIN_EVERY = [6, 2.5] as const;
+/** Sekunden zwischen zwei Gebäuden, sinkt bis Woche `RAMP_WEEKS` vom ersten zum zweiten Wert. */
+export const BUILDING_EVERY = [6, 3] as const;
 export const RAMP_WEEKS = 8;
-export const STREET_EVERY = 25;
+/** Farben mit weniger Häusern pro Ziel bekommen sofort Nachschub. */
+export const MIN_HOUSES_PER_DEST = 2;
+/** Sekunden zwischen zwei Fahrtwünschen eines Ziels, sinkt mit seinem Alter bis `PIN_RAMP_S`. */
+export const PIN_EVERY = [7, 4] as const;
+export const PIN_RAMP_S = 120;
+/** Um diesen Anteil nehmen die Fahrtwünsche jede Woche zusätzlich zu. */
+export const PIN_GROWTH = 0.06;
+export const STREET_EVERY = 35;
 export const GROWTH_RETRY = 1;
 /** Ab so vielen Häusern pro Ziel bekommt eine Farbe ein weiteres Ziel. */
 export const HOUSES_PER_DEST = 4;
@@ -67,11 +73,11 @@ export const HOUSES_PER_DEST = 4;
 export const START_AREA = { x0: 8, y0: 5, x1: 23, y1: 14 };
 export const AREA_WEEKS = 6;
 
-export const CARS_PER_HOUSE = 2;
+export const CARS_PER_HOUSE = 4;
 /** Aufenthalt am Ziel in Sekunden. */
 export const STAY_S = 1;
 /** Mehr Fahrtwünsche als hier lassen den Überlauf steigen. */
-export const PIN_LIMIT = 6;
+export const PIN_LIMIT = 10;
 export const OVERFLOW_S = 30;
 /** So lange dauert es, bis ein voller Überlauf wieder leer ist. */
 export const RECOVER_S = 60;

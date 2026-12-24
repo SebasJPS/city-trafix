@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { DT } from '../src/sim/config';
+import { CARS_PER_HOUSE, DT } from '../src/sim/config';
 import { Game } from '../src/sim/game';
 import { DIRS, laneBetween, laneOf, laneTo, neighbor, nodeAt, reverse } from '../src/sim/network';
 import type { LaneId } from '../src/sim/types';
@@ -19,11 +19,11 @@ describe('Fahrten', () => {
     expect(phases).toEqual(new Set(['toDest', 'toHome']));
   });
 
-  test('nie mehr als zwei Autos pro Haus unterwegs', () => {
+  test('nie mehr Autos unterwegs, als ein Haus hat', () => {
     const g = new Game(1);
     playCalm(g, 200, () => {
       for (const h of g.buildings.filter((b) => b.kind === 'house')) {
-        expect(g.traffic.cars.filter((c) => c.home === h.node).length).toBeLessThanOrEqual(2);
+        expect(g.traffic.cars.filter((c) => c.home === h.node).length).toBeLessThanOrEqual(CARS_PER_HOUSE);
       }
     });
     expect(g.score).toBeGreaterThan(30);

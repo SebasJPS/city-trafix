@@ -158,4 +158,11 @@ requestAnimationFrame(tick);
 
 if (import.meta.env.DEV) {
   Object.assign(window, { trafix: { game: () => game, loop, renderer, selection } });
+  // ?stress=200 spult vor, bis so viele Autos fahren, um die Bildrate zu messen.
+  const stress = Number(new URLSearchParams(location.search).get('stress'));
+  while (stress > 0 && game.traffic.cars.length < stress && game.time < 3600) {
+    if (game.status === 'reward') game.chooseReward(0);
+    for (const d of game.destinations) d.overflow = 0;
+    game.step();
+  }
 }

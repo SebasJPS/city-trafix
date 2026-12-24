@@ -1,0 +1,92 @@
+import { beforeAll, describe, expect, test } from 'vitest';
+import { DT } from '../src/sim/config';
+import { Game } from '../src/sim/game';
+import { createStartCity, growBuilding, growStreet } from '../src/sim/growth';
+import { defaultControl } from '../src/sim/junctions';
+import { createRng } from '../src/sim/rng';
+import { Traffic } from '../src/sim/traffic';
+import { autoPlay } from './helpers/autoPlayer';
+import { assertNoOverlap, spawn } from './helpers/traffic';
+
+const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const MAX_S = 20 * 60;
+
+function survive(seed: number, act: (g: Game) => void): number {
+  const g = new Game(seed);
+  while (g.status !== 'over' && g.time < MAX_S) {
+    act(g);
+    g.step();
+  }
+  return g.time;
+}
+
+const median = (a: number[]) => {
+  const s = [...a].sort((x, y) => x - y);
+  return (s[s.length / 2 - 1]! + s[s.length / 2]!) / 2;
+};
+
+describe('Balance über 10 Startwerte', () => {
+  let idle: number[];
+  let ruled: number[];
+  beforeAll(() => {
+    idle = SEEDS.map((s) => survive(s, (g) => void (g.status === 'reward' && g.chooseReward(0))));
+    ruled = SEEDS.map((s) => survive(s, autoPlay));
+  }, 120_000);
+
+  test('Regeln lohnen sich', () => {
+    expect(median(ruled)).toBeGreaterThanOrEqual(1.3 * median(idle));
+  });
+
+  test('Einstieg ist fair', () => {
+    expect(Math.min(...idle)).toBeGreaterThan(120);
+  });
+
+  test('ohne Eingriffe verliert man', () => {
+    expect(Math.max(...idle)).toBeLessThan(MAX_S);
+  });
+});
+
+test('200 Autos rechnen schnell genug und bleiben kollisionsfrei', () => {
+  const rng = createRng(1);
+  const area = { x0: 0, y0: 0, x1: 31, y1: 19 };
+  const { net, buildings } = createStartCity(rng);
+  for (let i = 0; i < 120; i++) {
+    if (i % 2 === 0) growStreet(net, rng, area, () => true);
+    const kind = i % 10 === 0 ? 'dest' : 'house';
+    const b = growBuilding(net, buildings, rng, area, kind, 'red', () => true);
+    if (b) buildings.push(b);
+  }
+  const houses = buildings.filter((b) => b.kind === 'house');
+  const dests = buildings.filter((b) => b.kind === 'dest');
+  const traffic = new Traffic(net, (n) => defaultControl(net, n));
+  let peak = 0;
+  let ms = 0;
+  for (let i = 0; i < 60 / DT; i++) {
+    for (let k = 0; k < 5 && traffic.cars.length < 200; k++) {
+      spawn(net, traffic, rng.pick(houses).node, rng.pick(dests).node);
+    }
+    const start = performance.now();
+    traffic.step(DT, i * DT);
+    ms += performance.now() - start;
+    peak = Math.max(peak, traffic.cars.length);
+    if (i % 30 === 0) assertNoOverlap(traffic);
+  }
+  expect(peak).toBe(200);
+  expect(ms).toBeLessThan(6000);
+});
+
+test('ein Stau löst sich auf, wenn keine neuen Autos kommen', () => {
+  const left = SEEDS.map((seed) => {
+    const g = new Game(seed);
+    while (g.status !== 'over') {
+      autoPlay(g);
+      g.step();
+    }
+    for (let i = 0; i < 300 / DT && g.traffic.cars.length > 0; i++) {
+      g.traffic.step(DT, g.time + i * DT);
+      if (i % 30 === 0) assertNoOverlap(g.traffic);
+    }
+    return g.traffic.cars.length;
+  });
+  expect(left).toEqual(SEEDS.map(() => 0));
+});

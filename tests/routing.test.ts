@@ -1,6 +1,8 @@
 import { expect, test } from 'vitest';
 import { laneBetween, laneTo, nodeAt, reverse } from '../src/sim/network';
-import { canReach, driveOut, findRoute } from '../src/sim/routing';
+import { createStartCity, growBuilding, growStreet } from '../src/sim/growth';
+import { createRng } from '../src/sim/rng';
+import { canReach, distancesTo, driveOut, findRoute } from '../src/sim/routing';
 import { building, ring, street } from './helpers/nets';
 
 /** Ring mit Gebäuden: a oben links, b oben rechts. Oben herum 6 Spuren, unten herum mehr. */
@@ -73,4 +75,25 @@ test('weicht hohen Zusatzkosten aus', () => {
   const route = findRoute(net, driveOut(net, a), b, (l) => (l === jam ? 50 : 0))!;
   expect(route).not.toContain(jam);
   expect(canReach(net, a, b)).toBe(true);
+});
+
+test('distancesTo stimmt mit den Wegen überein, auch mit Einbahn und Stau', () => {
+  const { net, buildings } = createStartCity(createRng(3));
+  const area = { x0: 0, y0: 0, x1: 31, y1: 19 };
+  const rng = createRng(4);
+  for (let i = 0; i < 12; i++) {
+    growStreet(net, rng, area, () => true);
+    const b = growBuilding(net, buildings, rng, area, 'house', 'red', () => true);
+    if (b) buildings.push(b);
+  }
+  const jam = (l: number) => (l % 7) * 0.5;
+  net.setOneWay(net.segment(laneBetween(nodeAt(13, 8), nodeAt(14, 8))));
+  const goal = buildings[0]!.node;
+  const dist = distancesTo(net, goal, jam);
+  for (const b of buildings.slice(1)) {
+    const route = findRoute(net, driveOut(net, b.node), goal, jam);
+    const cost = route?.slice(1).reduce((sum, l) => sum + 1 + jam(l), 0);
+    expect(dist.get(b.node)).toBe(cost);
+  }
+  expect(dist.size).toBeGreaterThan(5);
 });
