@@ -1,0 +1,99 @@
+import { loadHighscore } from './highscore';
+
+export interface Entry {
+  name: string;
+  score: number;
+  /** null bei einem Bestwert aus der Zeit vor der Liste */
+  week: number | null;
+  /** Zeitpunkt in Millisekunden */
+  at: number | null;
+}
+
+/** Asynchron, damit später ein Server an die Stelle des Browserspeichers treten kann. */
+export interface Leaderboard {
+  /** Beste zuerst */
+  list(): Promise<Entry[]>;
+  /** Trägt eine Partie ein und gibt die neue Liste zurück. */
+  add(entry: Entry): Promise<Entry[]>;
+}
+
+export const BOARD_SIZE = 10;
+export const NAME_MAX = 16;
+
+const BOARD_KEY = 'city-trafix.leaderboard.normal';
+const NAME_KEY = 'city-trafix.name';
+
+/** Platz, den eine neue Partie bekäme, null ausserhalb der Liste. */
+export function rankOf(entries: readonly Entry[], score: number): number | null {
+  const rank = entries.filter((e) => e.score >= score).length + 1;
+  return score > 0 && rank <= BOARD_SIZE ? rank : null;
+}
+
+export const cleanName = (raw: string): string =>
+  [...raw.replace(/\s+/g, ' ').trim()].slice(0, NAME_MAX).join('').trim();
+
+export const loadName = (): string => cleanName(read(NAME_KEY) ?? '');
+export const saveName = (name: string): void => write(NAME_KEY, cleanName(name));
+
+/** Liste in diesem Browser. */
+export class LocalLeaderboard implements Leaderboard {
+  /** Übernimmt den Bestwert aus der Zeit vor der Liste, bevor die nächste Partie ihn ändert. */
+  constructor() {
+    if (read(BOARD_KEY) !== null) return;
+    const score = loadHighscore();
+    const entries: Entry[] = score > 0 ? [{ name: 'Bisher', score, week: null, at: null }] : [];
+    write(BOARD_KEY, JSON.stringify(entries));
+  }
+
+  async list(): Promise<Entry[]> {
+    return parse(read(BOARD_KEY) ?? '[]');
+  }
+
+  async add(entry: Entry): Promise<Entry[]> {
+    const entries = ranked([...(await this.list()), entry]);
+    write(BOARD_KEY, JSON.stringify(entries));
+    return entries;
+  }
+}
+
+/** Die Sortierung ist stabil: bei gleicher Punktzahl bleibt der frühere Eintrag vorn. */
+const ranked = (entries: Entry[]): Entry[] =>
+  entries.sort((a, b) => b.score - a.score).slice(0, BOARD_SIZE);
+
+function parse(json: string): Entry[] {
+  try {
+    const data: unknown = JSON.parse(json);
+    return Array.isArray(data) ? ranked(data.filter(isEntry)) : [];
+  } catch {
+    return [];
+  }
+}
+
+function isEntry(x: unknown): x is Entry {
+  const e = x as Partial<Entry> | null;
+  const count = (v: unknown) => v === null || Number.isSafeInteger(v);
+  return (
+    typeof e?.name === 'string' &&
+    e.name !== '' &&
+    Number.isSafeInteger(e.score) &&
+    e.score! > 0 &&
+    count(e.week) &&
+    count(e.at)
+  );
+}
+
+function read(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function write(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Privater Modus oder gesperrter Speicher: das Spiel läuft ohne Liste weiter.
+  }
+}

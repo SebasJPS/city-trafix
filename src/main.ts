@@ -5,11 +5,12 @@ import { Renderer, type Selection } from './render/renderer';
 import { Game, type Result } from './sim/game';
 import { laneFrom, laneTo } from './sim/network';
 import type { LaneId } from './sim/types';
-import { showGameOver, showReward, showStart } from './ui/dialogs';
+import { showBoard, showGameOver, showReward, showStart } from './ui/dialogs';
 import { loadHighscore, saveHighscore, saveOnLeave } from './ui/highscore';
 import { Hud, type Tool } from './ui/hud';
 import { attachInput, nearestEdge, TOUCH_REACH } from './ui/input';
 import { JunctionPanel } from './ui/junctionPanel';
+import { type Leaderboard, loadName, LocalLeaderboard, saveName } from './ui/leaderboard';
 import { REASON_TEXT, showToast } from './ui/messages';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#city')!;
@@ -18,6 +19,7 @@ const ui = document.querySelector<HTMLElement>('#ui')!;
 const KEY_ZOOM = 1.4;
 
 let game = newGame();
+const leaderboard: Leaderboard = new LocalLeaderboard();
 let best = loadHighscore();
 let speed: 1 | 3 = 1;
 let paused = false;
@@ -30,10 +32,23 @@ const loop = new Loop(
   (lag) => renderer.draw(game, selection, lag),
 );
 const panel = new JunctionPanel(ui, () => (selection.node = null));
-const hud = new Hud(ui, { pause: togglePause, speed: setSpeed, tool: toggleTool, overview: showAll });
+const hud = new Hud(ui, {
+  pause: togglePause,
+  speed: setSpeed,
+  tool: toggleTool,
+  overview: showAll,
+  board: openBoard,
+});
 
 function newGame(): Game {
   return new Game(Math.floor(Math.random() * 2 ** 31));
+}
+
+async function openBoard(): Promise<void> {
+  if (dialogOpen) return;
+  dialogOpen = true;
+  panel.close();
+  showBoard(ui, await leaderboard.list(), () => (dialogOpen = false));
 }
 
 function togglePause(): void {
@@ -166,11 +181,23 @@ function followStatus(): void {
     });
     return;
   }
+  void finish();
+}
+
+async function finish(): Promise<void> {
   const { score, week } = game;
   const isRecord = score > best;
   saveHighscore(score);
   best = Math.max(best, score);
-  showGameOver(ui, { score, best, isRecord, week }, () => {
+  const board = {
+    entries: await leaderboard.list(),
+    name: loadName(),
+    enter(name: string) {
+      saveName(name);
+      return leaderboard.add({ name, score, week, at: Date.now() });
+    },
+  };
+  showGameOver(ui, { score, best, isRecord, week }, board, () => {
     game = newGame();
     renderer.resetView();
     paused = false;

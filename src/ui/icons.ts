@@ -34,4 +34,7 @@ export const FAST_ICON = svg(
   '<path d="M4 6.5v11l7.5-5.5zM12.5 6.5v11L20 12z" fill="currentColor"/>',
 );
 export const OVERVIEW_ICON = svg('<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>');
+export const TROPHY_ICON = svg(
+  '<path d="M7 4h10v5a5 5 0 0 1-10 0z" fill="#f0b429" stroke="none"/><path d="M7 5.5H3.5a3.6 3.6 0 0 0 4 4.5M17 5.5h3.5a3.6 3.6 0 0 1-4 4.5M12 14v4M8 20h8"/>',
+);
 export const CLOSE_ICON = svg('<path d="m6 6 12 12M18 6 6 18"/>');

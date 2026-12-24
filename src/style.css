@@ -192,6 +192,21 @@ input:focus-visible {
   display: none;
 }
 
+button.figure {
+  display: grid;
+  grid-template-columns: 24px auto;
+  column-gap: 10px;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 14px;
+  background: #fffdf8;
+  box-shadow: 0 2px 0 #d8cdb8;
+}
+
+button.figure svg {
+  grid-row: span 2;
+}
+
 /* Kreuzungspanel */
 
 .panel {
@@ -395,6 +410,68 @@ input:focus-visible {
 .final b {
   font-size: 44px;
   line-height: 1.1;
+}
+
+.enter {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  margin-top: 18px;
+  text-align: left;
+}
+
+.enter label {
+  grid-column: 1 / -1;
+  font-weight: 700;
+}
+
+.enter input {
+  min-width: 0;
+  height: 48px;
+  padding: 0 14px;
+  border: 2px solid #d8cdb8;
+  border-radius: 14px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
+.enter button {
+  padding: 0 18px;
+  border-radius: 14px;
+  background: #2b7d53;
+  color: #fffdf8;
+  font-weight: 700;
+}
+
+.board {
+  width: 100%;
+  margin-top: 16px;
+  border-collapse: collapse;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.board th {
+  font-size: 13px;
+  font-weight: 500;
+  color: #6d6555;
+}
+
+.board th,
+.board td {
+  padding: 4px 6px;
+}
+
+.board :is(th, td):nth-child(2) {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.board .own {
+  background: #f6e3b0;
+  font-weight: 700;
 }
 
 .toast {

@@ -1,9 +1,14 @@
 import type { Item, Reward } from '../sim/rewards';
 import { ITEM_ICON } from './icons';
+import { cleanName, type Entry, NAME_MAX, rankOf } from './leaderboard';
 import { ITEM_NAME } from './messages';
 
-/** Zeigt einen Dialog, der sich nach der ersten Auswahl schliesst. */
-function showDialog(root: HTMLElement, html: string, onPick: (button: HTMLButtonElement) => void): void {
+/** Zeigt einen Dialog, der sich nach der ersten Auswahl schliesst. Formulare darin schliessen ihn nicht. */
+function showDialog(
+  root: HTMLElement,
+  html: string,
+  onPick: (button: HTMLButtonElement) => void,
+): HTMLElement {
   const el = document.createElement('div');
   el.className = 'dialog';
   el.setAttribute('role', 'dialog');
@@ -11,7 +16,7 @@ function showDialog(root: HTMLElement, html: string, onPick: (button: HTMLButton
   el.innerHTML = `<div class="sheet" tabindex="-1">${html}</div>`;
   let picked = false;
   el.addEventListener('click', (e) => {
-    const button = (e.target as Element).closest('button');
+    const button = (e.target as Element).closest<HTMLButtonElement>('button:not([type="submit"])');
     if (!button || picked) return;
     picked = true;
     el.remove();
@@ -20,6 +25,7 @@ function showDialog(root: HTMLElement, html: string, onPick: (button: HTMLButton
   root.append(el);
   // Nicht der erste Knopf: die Leertaste ist auch Pause und würde ihn sonst versehentlich drücken.
   el.querySelector<HTMLElement>('.sheet')!.focus({ preventScroll: true });
+  return el;
 }
 
 export function showStart(root: HTMLElement, onStart: () => void): void {
@@ -63,14 +69,76 @@ export interface GameResult {
   week: number;
 }
 
-export function showGameOver(root: HTMLElement, result: GameResult, onAgain: () => void): void {
-  showDialog(
+export interface GameOverBoard {
+  entries: readonly Entry[];
+  /** Zuletzt verwendeter Name */
+  name: string;
+  /** Trägt die Partie ein und liefert die neue Liste. */
+  enter(name: string): Promise<readonly Entry[]>;
+}
+
+export function showGameOver(
+  root: HTMLElement,
+  result: GameResult,
+  board: GameOverBoard,
+  onAgain: () => void,
+): void {
+  const rank = rankOf(board.entries, result.score);
+  const form = `<form class="enter">
+      <label for="player">Platz ${rank}! Wie heisst du?</label>
+      <input id="player" name="name" maxlength="${NAME_MAX}" autocomplete="nickname" enterkeyhint="done" />
+      <button type="submit">Eintragen</button>
+    </form>`;
+  const dialog = showDialog(
     root,
     `<h2>Verkehrskollaps</h2>
     <p>An einem Ziel haben zu viele Fahrten zu lange gewartet. Du bist bis Woche ${result.week} gekommen.</p>
     <p class="final"><b>${result.score}</b> Fahrten</p>
     <p>${result.isRecord ? 'Neuer Bestwert!' : `Bestwert: ${result.best}`}</p>
+    <div data-board>${rank === null ? boardTable(board.entries) : form}</div>
     <button class="primary" data-action="again">Nochmals spielen</button>`,
     onAgain,
   );
+  const input = dialog.querySelector('input');
+  if (!input) return;
+  input.value = board.name;
+  dialog.querySelector('form')!.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = cleanName(input.value);
+    if (name === '') {
+      input.focus();
+      return;
+    }
+    const place = dialog.querySelector('[data-board]')!;
+    place.innerHTML = ''; // kein zweiter Eintrag durch doppeltes Tippen
+    place.innerHTML = boardTable(await board.enter(name), rank);
+  });
+}
+
+export function showBoard(root: HTMLElement, entries: readonly Entry[], onClose: () => void): void {
+  showDialog(
+    root,
+    `<h2>Bestenliste</h2>
+    ${boardTable(entries) || '<p>Noch keine Einträge. Spiel eine Partie zu Ende, um hier zu stehen.</p>'}
+    <button class="primary" data-action="close">Schliessen</button>`,
+    onClose,
+  );
+}
+
+const DATE = new Intl.DateTimeFormat('de-CH', { day: '2-digit', month: '2-digit', year: '2-digit' });
+
+const escape = (text: string) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** Tabelle mit hervorgehobenem Platz `own`, leer ohne Einträge. */
+function boardTable(entries: readonly Entry[], own: number | null = null): string {
+  if (entries.length === 0) return '';
+  const row = (e: Entry, i: number) =>
+    `<tr${i + 1 === own ? ' class="own"' : ''}>
+      <td>${i + 1}</td> <td>${escape(e.name)}</td> <td>${e.score}</td> <td>${e.week ?? '–'}</td>
+      <td>${e.at === null ? '–' : DATE.format(e.at)}</td>
+    </tr>`;
+  return `<table class="board">
+    <thead><tr><th><span class="sr">Rang</span></th><th>Name</th><th>Fahrten</th><th>Woche</th><th>Datum</th></tr></thead>
+    <tbody>${entries.map(row).join('')}</tbody>
+  </table>`;
 }

@@ -1,6 +1,6 @@
 import type { Game } from '../sim/game';
 import type { Item } from '../sim/rewards';
-import { FAST_ICON, ITEM_ICON, OVERVIEW_ICON, PAUSE_ICON, PLAY_ICON } from './icons';
+import { FAST_ICON, ITEM_ICON, OVERVIEW_ICON, PAUSE_ICON, PLAY_ICON, TROPHY_ICON } from './icons';
 import { ITEM_NAME } from './messages';
 
 /** Werkzeuge, die das Tippen auf die Karte umschalten */
@@ -19,6 +19,7 @@ export interface HudHandlers {
   speed(s: 1 | 3): void;
   tool(t: Tool): void;
   overview(): void;
+  board(): void;
 }
 
 const STOCK: readonly Item[] = ['stop', 'priority', 'signal', 'roundabout', 'oneWay'];
@@ -41,7 +42,12 @@ export class Hud {
     this.top.innerHTML = `
       <div class="figure"><span>Fahrten</span><b data-hud="score">0</b></div>
       <div class="week"><span data-hud="week">Woche 1</span><div class="bar"><i data-hud="progress"></i></div></div>
-      <div class="figure right"><span>Bestwert</span><b data-hud="best">0</b></div>`;
+      <button class="figure right" data-action="board" title="Bestenliste">${TROPHY_ICON}<span>Bestwert</span><b data-hud="best">0</b></button>`;
+    const board = this.top.querySelector<HTMLButtonElement>('[data-action="board"]')!;
+    board.addEventListener('click', () => {
+      board.blur();
+      on.board();
+    });
     this.bottom.className = 'hud hud-bottom';
     this.bottom.innerHTML = `
       <div class="stocks">${STOCK.map(stockItem).join('')}</div>
