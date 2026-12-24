@@ -41,6 +41,8 @@ export type Reason =
   | 'blocked'
   | 'occupied'
   | 'notYours'
+  | 'alreadyWide'
+  | 'tooTight'
   | 'notNow';
 export type Result = { ok: true } | { ok: false; reason: Reason };
 
@@ -118,6 +120,8 @@ export class Game {
   private readonly controls = new Map<NodeId, SelectableControl>();
   private oneWays: OneWay[] = [];
   private readonly ownRoads = new Set<LaneId>();
+  /** Vom Spieler verbreiterte Abschnitte, je Ausbau eine Liste */
+  private widened: LaneId[][] = [];
   private parked: { car: Car; until: number }[] = [];
 
   // Getrennte Zufallsquellen, damit Eingriffe das Wachstum möglichst wenig verändern.
@@ -160,6 +164,10 @@ export class Game {
   isOwnRoad(a: NodeId, b: NodeId): boolean {
     const l = laneBetween(a, b);
     return this.ownRoads.has(l) || this.ownRoads.has(reverse(l));
+  }
+
+  isOwnWide(l: LaneId): boolean {
+    return this.widened.some((w) => w.includes(l) || w.includes(reverse(l)));
   }
 
   /** Ein fester Zeitschritt. Steht still, solange eine Belohnung wartet oder das Spiel vorbei ist. */
@@ -223,7 +231,7 @@ export class Game {
     const existing = this.oneWays.find((o) => o.lanes.includes(l) || o.lanes.includes(reverse(l)));
     if (existing) {
       const back = existing.lanes.map(reverse).reverse();
-      if (!existing.flipped && this.tryNetwork((net) => net.setOneWay(back))) {
+      if (!existing.flipped && !this.tryNetwork((net) => net.setOneWay(back))) {
         existing.lanes = back;
         existing.flipped = true;
       } else {
@@ -239,7 +247,7 @@ export class Game {
     const lanes = this.net.segment(l).filter((x) => !taken.has(x));
     const back = lanes.map(reverse).reverse();
     // Geht nur eine Richtung, dann gilt der Wunsch dieser Richtung.
-    const chosen = [lanes, back].find((way) => this.tryNetwork((net) => net.setOneWay(way)));
+    const chosen = [lanes, back].find((way) => !this.tryNetwork((net) => net.setOneWay(way)));
     if (!chosen) return fail('unreachable');
     this.oneWays.push({ lanes: chosen, flipped: chosen === back });
     this.inventory.oneWay--;
@@ -252,7 +260,8 @@ export class Game {
     if (!connected || !this.net.canAddStreet(a, b)) return fail('blocked');
     if (this.inventory.road < 1) return fail('noStock');
     if (!this.isQuiet(a) || !this.isQuiet(b)) return fail('occupied');
-    if (!this.tryNetwork((net) => net.addStreet(a, b))) return fail('unreachable');
+    const problem = this.tryNetwork((net) => net.addStreet(a, b));
+    if (problem) return fail(problem);
     this.ownRoads.add(laneBetween(a, b));
     this.inventory.road--;
     return OK;
@@ -262,7 +271,8 @@ export class Game {
     if (this.status === 'over') return fail('notNow');
     if (!this.isOwnRoad(a, b)) return fail('notYours');
     if (!this.isQuiet(a) || !this.isQuiet(b)) return fail('occupied');
-    if (!this.tryNetwork((net) => net.removeStreet(a, b))) return fail('unreachable');
+    const problem = this.tryNetwork((net) => net.removeStreet(a, b));
+    if (problem) return fail(problem);
     const l = laneBetween(a, b);
     for (const gone of [l, reverse(l)]) this.ownRoads.delete(gone);
     this.inventory.road++;
@@ -270,9 +280,45 @@ export class Game {
     const emptied = this.oneWays.filter((o) => o.lanes.length === 0).length;
     this.inventory.oneWay += emptied;
     if (emptied > 0) this.oneWays = this.oneWays.filter((o) => o.lanes.length > 0);
+    this.widened = this.widened.map((w) => w.filter((x) => x !== l && x !== reverse(l)));
+    this.inventory.widen += this.widened.filter((w) => w.length === 0).length;
+    this.widened = this.widened.filter((w) => w.length > 0);
     this.repairControl(a);
     this.repairControl(b);
     return OK;
+  }
+
+  /** Verbreitert den Abschnitt um l oder nimmt einen eigenen Ausbau zurück. */
+  toggleWide(l: LaneId): Result {
+    if (this.status === 'over') return fail('notNow');
+    const own = this.widened.find((w) => w.includes(l) || w.includes(reverse(l)));
+    if (own) {
+      if (this.usesLeftTrack(own)) return fail('occupied');
+      const problem = this.tryNetwork((net) => own.forEach((x) => net.setWide(x, false)));
+      if (problem) return fail(problem);
+      this.widened = this.widened.filter((w) => w !== own);
+      this.inventory.widen++;
+      return OK;
+    }
+    const lanes = this.net.segment(l).filter((x) => !this.net.isWide(x));
+    if (lanes.length === 0) return fail('alreadyWide');
+    if (this.inventory.widen < 1) return fail('noStock');
+    const problem = this.tryNetwork((net) => lanes.forEach((x) => net.setWide(x, true)));
+    if (problem) return fail(problem);
+    this.widened.push(lanes);
+    this.inventory.widen--;
+    return OK;
+  }
+
+  /** Fährt auf der linken Spur dieser Strecken ein Auto, oder biegt gerade eines dorthin ein? */
+  private usesLeftTrack(lanes: readonly LaneId[]): boolean {
+    const both = new Set(lanes.flatMap((x) => [x, reverse(x)]));
+    return this.traffic.cars.some(
+      (c) =>
+        (c.track === 1 && both.has(c.route[c.leg]!)) ||
+        (c.prevTrack === 1 && c.leg > 0 && c.pos < 0.5 && both.has(c.route[c.leg - 1]!)) ||
+        (c.nextTrack === 1 && c.granted !== null && both.has(c.route[c.leg + 1] ?? -1)),
+    );
   }
 
   /** Nimmt eine Regel zurück, die nach dem Abbau eines Arms nicht mehr passt. */
@@ -291,14 +337,15 @@ export class Game {
     this.controls.delete(n);
   }
 
-  /** Ändert das Netz nur, wenn danach alle Gebäude und alle Autos ihr Ziel noch erreichen. */
-  private tryNetwork(change: (net: Network) => void): boolean {
+  /** Ändert das Netz, wenn danach alle ihr Ziel noch erreichen und Platz haben, sonst der Grund. */
+  private tryNetwork(change: (net: Network) => void): Reason | null {
     const trial = this.net.clone();
     change(trial);
-    if (!this.allConnected(trial)) return false;
+    if (trial.isCramped()) return 'tooTight';
+    if (!this.allConnected(trial)) return 'unreachable';
     change(this.net);
     this.traffic.rerouteAll();
-    return true;
+    return null;
   }
 
   private allConnected(net: Network): boolean {

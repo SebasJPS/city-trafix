@@ -8,7 +8,7 @@ import {
   STOP_HOLD,
   STOP_SPEED,
 } from './config';
-import type { Network } from './network';
+import { laneOf, type Network, opposite } from './network';
 import type { Control, Dir, Movement, NodeId } from './types';
 
 export interface Candidate {
@@ -22,17 +22,23 @@ type Signal = Extract<Control, { kind: 'signal' }>;
 const NORTH_SOUTH: readonly Dir[] = [0, 2];
 const EAST_WEST: readonly Dir[] = [1, 3];
 
-const same = (a: Movement, b: Movement) => a.from === b.from && a.to === b.to;
+const sameWay = (a: Movement, b: Movement) => a.from === b.from && a.to === b.to;
+const sameTracks = (a: Movement, b: Movement) =>
+  (a.fromTrack ?? 0) === (b.fromTrack ?? 0) && (a.toTrack ?? 0) === (b.toTrack ?? 0);
 
 /**
- * Rechtsverkehr: Einfahrt von Arm d liegt auf Punkt 2d eines Kreises mit acht Punkten,
- * die Ausfahrt auf 2d + 1. Wege kreuzen sich, wenn sich ihre Sehnen kreuzen.
+ * Rechtsverkehr: jeder Arm belegt im Uhrzeigersinn vier Punkte eines Kreises, zuerst die
+ * Einfahrten von rechts nach links, dann die Ausfahrten von links nach rechts.
  */
+const entryPoint = (m: Movement) => 4 * m.from + (m.fromTrack ?? 0);
+const exitPoint = (m: Movement) => 4 * m.to + 3 - (m.toTrack ?? 0);
+
+/** Wege kreuzen sich, wenn sich ihre Sehnen kreuzen. */
 function chordsCross(a: Movement, b: Movement): boolean {
-  const lo = Math.min(2 * a.from, 2 * a.to + 1);
-  const hi = Math.max(2 * a.from, 2 * a.to + 1);
+  const lo = Math.min(entryPoint(a), exitPoint(a));
+  const hi = Math.max(entryPoint(a), exitPoint(a));
   const within = (p: number) => p > lo && p < hi;
-  return within(2 * b.from) !== within(2 * b.to + 1);
+  return within(entryPoint(b)) !== within(exitPoint(b));
 }
 
 /** Belegte Viertel im Kreisel als Bitmaske, Fahrt gegen den Uhrzeigersinn. */
@@ -43,9 +49,9 @@ function quarters(m: Movement): number {
 }
 
 export function conflicts(c: Control, a: Movement, b: Movement): boolean {
-  if (same(a, b)) return false;
+  if (sameWay(a, b) && sameTracks(a, b)) return a.tight === true;
   if (c.kind === 'roundabout') return (quarters(a) & quarters(b)) !== 0;
-  return a.from === b.from || a.to === b.to || chordsCross(a, b);
+  return entryPoint(a) === entryPoint(b) || exitPoint(a) === exitPoint(b) || chordsCross(a, b);
 }
 
 const isLeftTurn = (m: Movement) => m.to === (m.from + 1) % 4;
@@ -98,7 +104,8 @@ export function shortenGreen(c: Signal, time: number, busy: (arm: Dir) => boolea
 }
 
 const waitsLonger = (a: Candidate, b: Candidate) =>
-  a.waitedS > b.waitedS || (a.waitedS === b.waitedS && a.movement.from < b.movement.from);
+  a.waitedS > b.waitedS ||
+  (a.waitedS === b.waitedS && entryPoint(a.movement) < entryPoint(b.movement));
 
 /** Darf `me` jetzt einfahren? `inside` sind Fahrten, die gerade auf der Kreuzung sind. */
 export function mayEnter(
@@ -108,8 +115,10 @@ export function mayEnter(
   inside: readonly Movement[],
   time: number,
 ): boolean {
-  const blocked = (m: Movement) =>
-    inside.some((i) => (c.kind === 'rightOfWay' ? !same(i, m) : conflicts(c, i, m)));
+  // Ohne klare Regel tasten sich alle einzeln vor, nur auf Hauptstrassen ist Platz nebeneinander.
+  const alone = (a: Movement, b: Movement) =>
+    c.kind === 'rightOfWay' && !sameWay(a, b) && !(a.wide && b.wide);
+  const blocked = (m: Movement) => inside.some((i) => alone(i, m) || conflicts(c, i, m));
   if (blocked(me.movement)) return false;
   if (c.kind === 'rightOfWay' && isMinor(c, me.movement.from) && me.stoppedS < STOP_HOLD) return false;
 
@@ -146,8 +155,18 @@ export function entrySpeed(c: Control): number {
   }
 }
 
-/** Regel eines Felds ohne Eingriff: Zufahrten warten, sonst rechts vor links. */
+/** Regel eines Felds ohne Eingriff: Zufahrten warten, Engstellen im Reissverschluss, sonst rechts vor links. */
 export function defaultControl(net: Network, n: NodeId): Control {
   const minor = net.drivewayArms(n);
-  return minor.length > 0 ? { kind: 'driveway', minor } : { kind: 'rightOfWay', stops: [] };
+  return minor.length > 0 || !net.isJunction(n) ? { kind: 'driveway', minor } : { kind: 'rightOfWay', stops: [] };
+}
+
+/** Die zwei Arme, die an einer Kreuzung am ehesten Vorfahrt verdienen: breit vor schmal, dann geradeaus. */
+export function mainArms(net: Network, n: NodeId): [Dir, Dir] {
+  const arms = net.streetArms(n);
+  const wide = arms.filter((d) => net.isWide(laneOf(n, d)));
+  if (wide.length === 2) return [wide[0]!, wide[1]!];
+  const from = wide.length > 2 ? wide : arms;
+  const through = from.find((d) => from.includes(opposite(d)));
+  return through === undefined ? [from[0]!, from[1]!] : [through, opposite(through)];
 }

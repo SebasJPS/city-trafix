@@ -6,10 +6,19 @@ export type Dir = 0 | 1 | 2 | 3;
 export type LaneId = number;
 export type Color = 'red' | 'blue' | 'yellow' | 'green' | 'purple';
 
-/** Fahrt über eine Kreuzung: Arm der Einfahrt und Arm der Ausfahrt. */
+/** Fahrspur innerhalb einer Richtung: 0 = rechts, 1 = links, nur auf breiten Strassen. */
+export type Track = 0 | 1;
+
+/** Fahrt über eine Kreuzung: Arm und Spur der Einfahrt und der Ausfahrt, ohne Angabe rechts. */
 export interface Movement {
   from: Dir;
   to: Dir;
+  fromTrack?: Track;
+  toTrack?: Track;
+  /** Enge Rechtskurve um eine breite Ecke, dort ist nur Platz für ein Auto. */
+  tight?: boolean;
+  /** Fährt von oder auf eine Hauptstrasse. */
+  wide?: boolean;
 }
 
 export type SelectableControl =

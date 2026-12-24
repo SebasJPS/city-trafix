@@ -8,8 +8,9 @@ import {
   MIN_NEW_STREET,
   START_RING,
   STREET_ATTEMPTS,
+  WIDE_SHARE,
 } from './config';
-import { DIRS, neighbor, Network, nodeAt, nodeX, nodeY, opposite } from './network';
+import { DIRS, laneBetween, laneOf, neighbor, Network, nodeAt, nodeX, nodeY, opposite } from './network';
 import type { Rng } from './rng';
 import { canReach } from './routing';
 import type { Color, Dir, NodeId } from './types';
@@ -51,6 +52,7 @@ export function createStartCity(rng: Rng): { net: Network; buildings: Building[]
     net.addStreet(nodeAt(x0, y), nodeAt(x0, y + 1));
     net.addStreet(nodeAt(x1, y), nodeAt(x1, y + 1));
   }
+  for (const n of ALL_NODES) for (const d of net.streetArms(n)) net.setWide(laneOf(n, d), true);
   const around: Area = { x0: x0 - 1, y0: y0 - 1, x1: x1 + 1, y1: y1 + 1 };
   const buildings: Building[] = [];
   for (const kind of ['dest', 'house', 'house'] as const) {
@@ -85,7 +87,18 @@ export function growStreet(net: Network, rng: Rng, area: Area, canTouch: CanTouc
     const end = path[path.length - 1]!;
     if (!canAttach(end) || distance(start, end) < JUNCTION_SPACING) continue;
     if (!keepsClear(net, path)) continue;
-    for (let k = 1; k < path.length; k++) net.addStreet(path[k - 1]!, path[k]!);
+    const joinsWide = [start, end].some((n) => DIRS.some((d) => net.isWide(laneOf(n, d))));
+    const wide = joinsWide && rng.next() < WIDE_SHARE;
+    const build = (on: Network) => {
+      for (let k = 1; k < path.length; k++) {
+        on.addStreet(path[k - 1]!, path[k]!);
+        if (wide) on.setWide(laneBetween(path[k - 1]!, path[k]!), true);
+      }
+    };
+    const trial = net.clone();
+    build(trial);
+    if (trial.isCramped()) continue;
+    build(net);
     return true;
   }
   return false;
@@ -176,7 +189,7 @@ export function growBuilding(
     const linked = [...kin.filter((b) => b.kind !== kind), ...buildings.slice(0, 1)].every(
       (b) => canReach(trial, b.node, spot!.node) && canReach(trial, spot!.node, b.node),
     );
-    if (!linked) continue;
+    if (!linked || trial.isCramped()) continue;
     net.addDriveway(spot!.node, spot!.street);
     return spot!;
   }

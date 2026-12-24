@@ -1,12 +1,14 @@
 import { Loop } from './loop';
+import { toWorld } from './render/camera';
 import type { Point } from './render/pose';
 import { Renderer, type Selection } from './render/renderer';
 import { Game, type Result } from './sim/game';
 import { laneFrom, laneTo } from './sim/network';
+import type { LaneId } from './sim/types';
 import { showGameOver, showReward, showStart } from './ui/dialogs';
 import { loadHighscore, saveHighscore, saveOnLeave } from './ui/highscore';
-import { Hud } from './ui/hud';
-import { attachInput, nearestEdge } from './ui/input';
+import { Hud, type Tool } from './ui/hud';
+import { attachInput, nearestEdge, TOUCH_REACH } from './ui/input';
 import { JunctionPanel } from './ui/junctionPanel';
 import { REASON_TEXT, showToast } from './ui/messages';
 
@@ -20,7 +22,7 @@ let best = loadHighscore();
 let speed: 1 | 3 = 1;
 let paused = false;
 let dialogOpen = false;
-const selection: Selection = { node: null, lane: null, roadPreview: null, roadMode: false };
+const selection: Selection = { node: null, lane: null, roadPreview: null, tool: null };
 
 const renderer = new Renderer(canvas);
 const loop = new Loop(
@@ -28,7 +30,7 @@ const loop = new Loop(
   (lag) => renderer.draw(game, selection, lag),
 );
 const panel = new JunctionPanel(ui, () => (selection.node = null));
-const hud = new Hud(ui, { pause: togglePause, speed: setSpeed, roadMode: toggleRoadMode, overview: showAll });
+const hud = new Hud(ui, { pause: togglePause, speed: setSpeed, tool: toggleTool, overview: showAll });
 
 function newGame(): Game {
   return new Game(Math.floor(Math.random() * 2 ** 31));
@@ -43,13 +45,23 @@ function setSpeed(s: 1 | 3): void {
   paused = false;
 }
 
-function toggleRoadMode(): void {
-  selection.roadMode = !selection.roadMode;
+const TOOL_HINT: Record<Tool, string> = {
+  road: 'Ziehe von einer Strasse aus. Tippe auf ein eigenes Stück, um es zu entfernen.',
+  widen: 'Tippe auf eine Strasse, um sie bis zur nächsten Kreuzung zu verbreitern.',
+};
+
+function toggleTool(tool: Tool): void {
+  selection.tool = selection.tool === tool ? null : tool;
   selection.lane = null;
+  selection.node = null;
   panel.close();
-  if (selection.roadMode) {
-    showToast(ui, 'Ziehe von einer Strasse aus. Tippe auf ein eigenes Stück, um es zu entfernen.');
-  }
+  if (selection.tool) showToast(ui, TOOL_HINT[tool]);
+}
+
+/** Nächster Abschnitt unter einem Punkt auf dem Bildschirm */
+function sectionAt(p: Point): LaneId | null {
+  const { x, y } = toWorld(renderer.camera, p.x, p.y);
+  return nearestEdge(game.net, x, y, Math.max(0.5, TOUCH_REACH / renderer.camera.scale), () => true);
 }
 
 function showAll(): void {
@@ -71,13 +83,20 @@ function report(result: Result): boolean {
 attachInput(canvas, {
   camera: () => renderer.camera,
   net: () => game.net,
-  roadMode: () => selection.roadMode,
-  hover(hit) {
-    canvas.style.cursor = hit.kind === 'none' && !selection.roadMode ? 'default' : 'pointer';
-    selection.lane = hit.kind === 'street' && !selection.roadMode ? hit.lane : null;
-    if (panel.node === null) selection.node = hit.kind === 'junction' && !selection.roadMode ? hit.node : null;
+  roadMode: () => selection.tool === 'road',
+  hover(hit, at) {
+    const { tool } = selection;
+    if (tool === 'widen') hit = { kind: 'none' };
+    canvas.style.cursor = hit.kind === 'none' && !tool ? 'default' : 'pointer';
+    selection.lane = hit.kind === 'street' && !tool ? hit.lane : tool === 'widen' && at ? sectionAt(at) : null;
+    if (panel.node === null) selection.node = hit.kind === 'junction' && !tool ? hit.node : null;
   },
   tap(hit, at) {
+    if (selection.tool === 'widen') {
+      const lane = sectionAt(at);
+      if (lane !== null) report(game.toggleWide(lane));
+      return;
+    }
     const wasOpen = panel.node;
     panel.close();
     if (hit.kind === 'junction' && hit.node !== wasOpen) {
@@ -118,7 +137,7 @@ window.addEventListener('keydown', (e) => {
   else if (e.key === '0') showAll();
   else if (e.key === 'Escape') {
     if (panel.node !== null) panel.close();
-    else if (selection.roadMode) toggleRoadMode();
+    else if (selection.tool) toggleTool(selection.tool);
   }
 });
 
@@ -156,7 +175,7 @@ function followStatus(): void {
     renderer.resetView();
     paused = false;
     speed = 1;
-    if (selection.roadMode) toggleRoadMode();
+    selection.tool = null;
     dialogOpen = false;
   });
 }
@@ -174,7 +193,7 @@ function tick(now: number): void {
   loop.speed = paused || dialogOpen || game.status !== 'running' ? 0 : speed;
   loop.frame(now);
   followStatus();
-  hud.update(game, { best, paused, speed, roadMode: selection.roadMode, zoomed: renderer.zoomed });
+  hud.update(game, { best, paused, speed, tool: selection.tool, zoomed: renderer.zoomed });
   requestAnimationFrame(tick);
 }
 

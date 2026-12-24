@@ -1,7 +1,7 @@
 import { REWARDS } from './config';
 import type { Rng } from './rng';
 
-export type Item = 'stop' | 'priority' | 'signal' | 'roundabout' | 'oneWay' | 'road';
+export type Item = 'stop' | 'priority' | 'signal' | 'roundabout' | 'oneWay' | 'road' | 'widen';
 export type Inventory = Record<Item, number>;
 export type Reward = Partial<Inventory>;
 

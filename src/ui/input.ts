@@ -13,7 +13,7 @@ const STREET_HIT = 0.4;
 /** Weniger Bewegung in Pixeln zählt als Tippen. */
 const TAP_SLOP = 8;
 /** Spielraum für Finger in Pixeln. */
-const TOUCH_REACH = 18;
+export const TOUCH_REACH = 18;
 
 export const tileAt = (p: Point): NodeId => nodeAt(Math.floor(p.x), Math.floor(p.y));
 
@@ -112,8 +112,8 @@ export interface InputHandlers {
   roadMode(): boolean;
   /** Tippen oder Klicken ausserhalb des Strassenmodus */
   tap(hit: Hit, at: Point): void;
-  /** Mauszeiger ohne gedrückte Taste */
-  hover(hit: Hit): void;
+  /** Mauszeiger ohne gedrückte Taste, `at` ist null ausserhalb der Karte */
+  hover(hit: Hit, at: Point | null): void;
   /** Tippen im Strassenmodus, `reach` ist der Spielraum in Feldern */
   tapRoad(world: Point, reach: number): void;
   /** Ziehen von Feld zu Feld. true, wenn es ab b weitergehen kann. */
@@ -198,7 +198,7 @@ export function attachInput(canvas: HTMLCanvasElement, on: InputHandlers): void 
   canvas.addEventListener('pointermove', (e) => {
     const p = local(e);
     if (down.size === 0) {
-      if (e.pointerType === 'mouse') on.hover(hitAt(p));
+      if (e.pointerType === 'mouse') on.hover(hitAt(p), p);
       return;
     }
     if (!down.has(e.pointerId)) return;
@@ -243,7 +243,7 @@ export function attachInput(canvas: HTMLCanvasElement, on: InputHandlers): void 
     active = null;
   });
   canvas.addEventListener('pointerleave', () => {
-    if (down.size === 0) on.hover({ kind: 'none' });
+    if (down.size === 0) on.hover({ kind: 'none' }, null);
   });
 
   canvas.addEventListener(

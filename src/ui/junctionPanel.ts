@@ -1,7 +1,8 @@
 import type { Point } from '../render/pose';
 import { GREEN_MAX, GREEN_MIN } from '../sim/config';
 import type { Game } from '../sim/game';
-import { opposite } from '../sim/network';
+import { mainArms } from '../sim/junctions';
+import type { Network } from '../sim/network';
 import type { Item } from '../sim/rewards';
 import type { Control, Dir, NodeId, SelectableControl } from '../sim/types';
 import { CLOSE_ICON, ITEM_ICON, RIGHT_ICON } from './icons';
@@ -25,17 +26,16 @@ function optionOf(c: Control): OptionId {
   return c.kind === 'driveway' ? 'plain' : c.kind;
 }
 
-/** Sinnvoller Anfang: die durchgehende Strasse hat Vorfahrt, der einmündende Arm hält. */
-function initialControl(id: OptionId, arms: readonly Dir[]): SelectableControl {
-  const through = arms.find((d) => arms.includes(opposite(d))) ?? arms[0]!;
-  const partner = arms.includes(opposite(through)) ? opposite(through) : arms[1]!;
+/** Sinnvoller Anfang: die breite oder durchgehende Strasse hat Vorfahrt, ein anderer Arm hält. */
+function initialControl(id: OptionId, net: Network, node: NodeId): SelectableControl {
+  const main = mainArms(net, node);
   switch (id) {
     case 'plain':
       return { kind: 'rightOfWay', stops: [] };
     case 'stop':
-      return { kind: 'rightOfWay', stops: [arms.find((d) => d !== through && d !== partner)!] };
+      return { kind: 'rightOfWay', stops: [net.streetArms(node).find((d) => !main.includes(d))!] };
     case 'priority':
-      return { kind: 'priority', main: [through, partner] };
+      return { kind: 'priority', main };
     case 'signal':
       return { kind: 'signal', green: [5, 5], since: 0 };
     case 'roundabout':
@@ -165,7 +165,7 @@ export class JunctionPanel {
     const option = target.closest<HTMLButtonElement>('[data-option]');
     if (option && !option.disabled) {
       const id = option.dataset.option as OptionId;
-      if (id !== optionOf(control)) this.apply(initialControl(id, this.game!.net.streetArms(this.node!)));
+      if (id !== optionOf(control)) this.apply(initialControl(id, this.game!.net, this.node!));
       return this.render();
     }
     const arm = target.closest('[data-arm]');

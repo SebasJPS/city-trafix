@@ -22,6 +22,9 @@ export const ITEM_ICON: Record<Item, string> = {
   road: svg(
     '<path d="M7.5 3 4 21h16L16.5 3z" fill="#8d8674" stroke="none"/><path d="M12 5.5v2.6M12 11v2.8M12 16.6v2.6" stroke="#fff"/>',
   ),
+  widen: svg(
+    '<rect x="6" y="2" width="12" height="20" rx="2" fill="#8d8674" stroke="none"/><path d="M12 4v3M12 10.5v3M12 17v3" stroke="#fff"/><path d="M4 9 1.5 12 4 15M20 9l2.5 3-2.5 3"/>',
+  ),
 };
 
 export const RIGHT_ICON = svg('<path d="M12 21V4M7.5 8.5 12 4l4.5 4.5M20 13h-4.5M4 13h4.5"/>');

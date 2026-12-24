@@ -277,7 +277,7 @@ test('Reproduzierbarkeit', () => {
 });
 
 test('Ampel verkürzt im Spiel leeres Grün und hält die gewählten Zeiten sonst ein', () => {
-  const g = new Game(1);
+  const g = new Game(2);
   const node = grownUntil(g, 1)[0]!;
   g.inventory.signal = 1;
   g.setControl(node, { kind: 'signal', green: [12, 12], since: 0 });

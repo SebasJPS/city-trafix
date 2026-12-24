@@ -3,10 +3,11 @@ import { DT } from '../src/sim/config';
 import { Game } from '../src/sim/game';
 import { createStartCity, growBuilding, growStreet } from '../src/sim/growth';
 import { defaultControl } from '../src/sim/junctions';
-import { laneOf, laneTo } from '../src/sim/network';
+import { laneOf, laneTo, reverse } from '../src/sim/network';
 import { createRng } from '../src/sim/rng';
 import { Traffic } from '../src/sim/traffic';
 import { autoPlay } from './helpers/autoPlayer';
+import { junctionsOf } from './helpers/play';
 import { assertNoOverlap, spawn } from './helpers/traffic';
 
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
@@ -26,16 +27,47 @@ const median = (a: number[]) => {
   return (s[s.length / 2 - 1]! + s[s.length / 2]!) / 2;
 };
 
+const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
+
+/** Regelt nichts, verbreitert aber alle 30 s die vollste Zufahrt der Kreuzung mit der längsten Wartezeit. */
+function widenOnly(): (g: Game) => void {
+  let next = 60;
+  return (g) => {
+    if (g.status === 'reward') g.chooseReward(0);
+    if (g.time < next || g.status !== 'running') return;
+    const waiting = (l: number) => g.traffic.carsOnLane(l).reduce((s, c) => s + c.waitedS, 0);
+    let best = { lane: -1, sum: 0 };
+    for (const n of junctionsOf(g)) {
+      const into = g.net.streetArms(n).map((d) => reverse(laneOf(n, d)));
+      const total = into.reduce((s, l) => s + waiting(l), 0);
+      for (const lane of into) {
+        if (total > 0 && !g.net.isWide(lane) && total + waiting(lane) > best.sum) best = { lane, sum: total + waiting(lane) };
+      }
+    }
+    if (best.lane < 0) return;
+    next = g.time + 30;
+    g.inventory.widen = 1;
+    g.toggleWide(best.lane);
+  };
+}
+
 describe('Balance über 10 Startwerte', () => {
   let idle: number[];
   let ruled: number[];
+  let widened: number[];
   beforeAll(() => {
     idle = SEEDS.map((s) => survive(s, (g) => void (g.status === 'reward' && g.chooseReward(0))));
     ruled = SEEDS.map((s) => survive(s, autoPlay));
-  }, 120_000);
+    widened = SEEDS.map((s) => survive(s, widenOnly()));
+  }, 180_000);
 
   test('Regeln lohnen sich', () => {
     expect(median(ruled)).toBeGreaterThanOrEqual(1.3 * median(idle));
+  });
+
+  test('Ausbauen hilft, ersetzt aber keine Regeln', () => {
+    expect(mean(widened)).toBeGreaterThan(1.1 * mean(idle));
+    expect(mean(widened)).toBeLessThan(mean(ruled));
   });
 
   test('Einstieg ist fair', () => {

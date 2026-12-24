@@ -1,4 +1,4 @@
-import { GRID_H, GRID_W } from './config';
+import { CAR_LEN, GRID_H, GRID_W, JUNCTION_R, WIDE_JUNCTION_R } from './config';
 import type { Dir, LaneId, NodeId } from './types';
 
 export const DIRS: readonly Dir[] = [0, 1, 2, 3];
@@ -39,6 +39,8 @@ export class Network {
   private driveways = new Uint8Array(GRID_W * GRID_H);
   private buildings = new Uint8Array(GRID_W * GRID_H);
   private closed = new Uint8Array(GRID_W * GRID_H * 4);
+  /** Arme mit zwei Spuren pro Richtung */
+  private wide = new Uint8Array(GRID_W * GRID_H);
 
   addStreet(a: NodeId, b: NodeId): void {
     const l = laneBetween(a, b);
@@ -48,10 +50,49 @@ export class Network {
 
   removeStreet(a: NodeId, b: NodeId): void {
     const l = laneBetween(a, b);
+    this.setWide(l, false);
     this.streets[a]! &= ~(1 << laneDir(l));
     this.streets[b]! &= ~(1 << opposite(laneDir(l)));
     this.closed[l] = 0;
     this.closed[reverse(l)] = 0;
+  }
+
+  /** Breit oder schmal, gilt immer für beide Richtungen. */
+  setWide(l: LaneId, on: boolean): void {
+    for (const lane of [l, reverse(l)]) {
+      const bit = 1 << laneDir(lane);
+      if (on) this.wide[laneFrom(lane)]! |= bit;
+      else this.wide[laneFrom(lane)]! &= ~bit;
+    }
+  }
+
+  /** Zwei Spuren pro Richtung? */
+  isWide(l: LaneId): boolean {
+    return (this.wide[laneFrom(l)]! & (1 << laneDir(l))) !== 0;
+  }
+
+  /** Trifft hier eine breite Strasse ein? */
+  hasWideArm(n: NodeId): boolean {
+    return this.wide[n] !== 0;
+  }
+
+  /** Abstand der Haltelinie eines Arms von der Feldmitte. Vor breiten Querstrassen liegt sie weiter weg. */
+  reach(n: NodeId, arm: Dir): number {
+    const across = arm % 2 === 0 ? 0b1010 : 0b0101;
+    return this.wide[n]! & across ? WIDE_JUNCTION_R : JUNCTION_R;
+  }
+
+  /** Gibt es zwei Felder mit Vortrittsregel, zwischen denen kein Auto Platz hat? */
+  isCramped(): boolean {
+    for (let n = 0; n < GRID_W * GRID_H; n++) {
+      for (const d of [1, 2] as const) {
+        if (!(this.streets[n]! & (1 << d))) continue;
+        const m = neighbor(n, d);
+        const room = 1 - this.reach(n, d) - this.reach(m, opposite(d));
+        if (room < CAR_LEN && this.isGated(n) && this.isGated(m)) return true;
+      }
+    }
+    return false;
   }
 
   addDriveway(building: NodeId, street: NodeId): void {
@@ -82,9 +123,12 @@ export class Network {
     return this.streetArms(n).length >= 3;
   }
 
-  /** Feld mit Vortrittsregel: mindestens drei Arme inklusive Zufahrten. */
+  /** Feld mit Vortrittsregel: mindestens drei Arme inklusive Zufahrten, oder eine Engstelle. */
   isGated(n: NodeId): boolean {
-    return !this.isBuilding(n) && dirsOf(this.streets[n]! | this.driveways[n]!).length >= 3;
+    if (this.isBuilding(n)) return false;
+    const arms = this.streets[n]! | this.driveways[n]!;
+    const wide = this.wide[n]!;
+    return (wide !== 0 && wide !== arms) || dirsOf(arms).length >= 3;
   }
 
   canAddStreet(a: NodeId, b: NodeId): boolean {
@@ -151,6 +195,7 @@ export class Network {
     c.driveways.set(this.driveways);
     c.buildings.set(this.buildings);
     c.closed.set(this.closed);
+    c.wide.set(this.wide);
     return c;
   }
 }

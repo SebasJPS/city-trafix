@@ -18,7 +18,7 @@ function drive(from: Pt, pts: Pt[], to: Pt) {
   const poses = [];
   const car = traffic.cars[0]!;
   for (let t = 0; traffic.cars.length > 0; t += DT) {
-    poses.push(carPose(car));
+    poses.push(carPose(net, car));
     traffic.step(DT, t);
   }
   return poses;

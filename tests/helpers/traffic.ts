@@ -1,6 +1,6 @@
 import { CAR_LEN } from '../../src/sim/config';
 import { conflicts, defaultControl } from '../../src/sim/junctions';
-import { laneDir, laneTo, Network, nodeAt, opposite } from '../../src/sim/network';
+import { laneDir, laneOf, laneTo, Network, nodeAt, opposite } from '../../src/sim/network';
 import { createRng } from '../../src/sim/rng';
 import { driveOut, findRoute } from '../../src/sim/routing';
 import { type Car, Traffic } from '../../src/sim/traffic';
@@ -14,7 +14,7 @@ export function assertNoOverlap(traffic: Traffic): void {
   const push = <K>(map: Map<K, Car[]>, key: K, car: Car) =>
     map.set(key, [...(map.get(key) ?? []), car]);
   for (const c of traffic.cars) {
-    push(byLane, c.route[c.leg]!, c);
+    push(byLane, c.route[c.leg]! * 2 + c.track, c);
     if (c.granted !== null) push(byNode, c.granted, c);
   }
   for (const [lane, cars] of byLane) {
@@ -39,7 +39,13 @@ export function assertNoOverlap(traffic: Traffic): void {
 export function movementAt(car: Car, node: NodeId): Movement {
   const i = laneTo(car.route[car.leg]!) === node ? car.leg : car.leg - 1;
   if (laneTo(car.route[i]!) !== node) throw new Error('Auto ist nicht an diesem Knoten');
-  return { from: opposite(laneDir(car.route[i]!)), to: laneDir(car.route[i + 1]!) };
+  const before = i === car.leg;
+  return {
+    from: opposite(laneDir(car.route[i]!)),
+    to: laneDir(car.route[i + 1]!),
+    fromTrack: before ? car.track : car.prevTrack,
+    toTrack: before ? car.nextTrack : car.track,
+  };
 }
 
 export interface Cross {
@@ -83,4 +89,9 @@ export function feeder(x: Cross, straight = false): () => void {
       spawn(x.net, x.traffic, home, x.ends[(i + (straight ? 2 : rng.int(1, 3))) % 4]!);
     });
   };
+}
+
+/** Macht alle Strassen eines Netzes zu Hauptstrassen. */
+export function widenAll(net: Network): void {
+  for (let n = 0; n < 640; n++) for (const d of net.streetArms(n)) net.setWide(laneOf(n, d), true);
 }

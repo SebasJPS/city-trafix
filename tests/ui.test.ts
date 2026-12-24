@@ -2,10 +2,13 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { Loop } from '../src/loop';
 import { Game, type Reason } from '../src/sim/game';
+import { mainArms } from '../src/sim/junctions';
+import { laneBetween, Network, nodeAt } from '../src/sim/network';
 import { showGameOver, showReward } from '../src/ui/dialogs';
 import { Hud } from '../src/ui/hud';
 import { JunctionPanel } from '../src/ui/junctionPanel';
 import { REASON_TEXT, showToast } from '../src/ui/messages';
+import { street } from './helpers/nets';
 import { grownUntil } from './helpers/play';
 
 let root: HTMLElement;
@@ -169,10 +172,10 @@ test('Umbauen in der Pause', () => {
 
 test('HUD zeigt Stand und meldet Bedienung', () => {
   const game = new Game(1);
-  const on = { pause: vi.fn(), speed: vi.fn(), roadMode: vi.fn(), overview: vi.fn() };
+  const on = { pause: vi.fn(), speed: vi.fn(), tool: vi.fn(), overview: vi.fn() };
   const hud = new Hud(root, on);
   game.score = 17;
-  hud.update(game, { best: 99, paused: false, speed: 1, roadMode: false, zoomed: false });
+  hud.update(game, { best: 99, paused: false, speed: 1, tool: null, zoomed: false });
   expect(root.querySelector('[data-hud="score"]')!.textContent).toBe('17');
   expect(root.querySelector('[data-hud="best"]')!.textContent).toBe('99');
   expect(root.querySelector('[data-stock="signal"]')!.textContent).toContain('1');
@@ -181,11 +184,28 @@ test('HUD zeigt Stand und meldet Bedienung', () => {
   click('[data-action="road"]');
   expect(on.pause).toHaveBeenCalledOnce();
   expect(on.speed).toHaveBeenCalledWith(3);
-  expect(on.roadMode).toHaveBeenCalledOnce();
+  expect(on.tool).toHaveBeenCalledWith('road');
+  click('[data-action="widen"]');
+  expect(on.tool).toHaveBeenLastCalledWith('widen');
   const overview = root.querySelector<HTMLElement>('[data-action="overview"]')!;
   expect(overview.hidden).toBe(true);
-  hud.update(game, { best: 99, paused: false, speed: 1, roadMode: false, zoomed: true });
+  hud.update(game, { best: 99, paused: false, speed: 1, tool: null, zoomed: true });
   expect(overview.hidden).toBe(false);
   click('[data-action="overview"]');
   expect(on.overview).toHaveBeenCalledOnce();
+});
+
+test('Vorschlag für Vorfahrt und Stopp bevorzugt die breite Strasse', () => {
+  const net = new Network();
+  street(net, [4, 2], [4, 8]);
+  street(net, [2, 5], [7, 5]);
+  const n = nodeAt(4, 5);
+  expect(mainArms(net, n)).toEqual([0, 2]);
+  net.setWide(laneBetween(n, nodeAt(5, 5)), true);
+  net.setWide(laneBetween(n, nodeAt(3, 5)), true);
+  expect(mainArms(net, n)).toEqual([1, 3]);
+  // Breite Strasse biegt ab
+  net.setWide(laneBetween(n, nodeAt(3, 5)), false);
+  net.setWide(laneBetween(n, nodeAt(4, 6)), true);
+  expect(mainArms(net, n)).toEqual([1, 2]);
 });

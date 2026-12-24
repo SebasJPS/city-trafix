@@ -3,18 +3,21 @@ import type { Item } from '../sim/rewards';
 import { FAST_ICON, ITEM_ICON, OVERVIEW_ICON, PAUSE_ICON, PLAY_ICON } from './icons';
 import { ITEM_NAME } from './messages';
 
+/** Werkzeuge, die das Tippen auf die Karte umschalten */
+export type Tool = 'road' | 'widen';
+
 export interface HudState {
   best: number;
   paused: boolean;
   speed: 1 | 3;
-  roadMode: boolean;
+  tool: Tool | null;
   zoomed: boolean;
 }
 
 export interface HudHandlers {
   pause(): void;
   speed(s: 1 | 3): void;
-  roadMode(): void;
+  tool(t: Tool): void;
   overview(): void;
 }
 
@@ -22,6 +25,9 @@ const STOCK: readonly Item[] = ['stop', 'priority', 'signal', 'roundabout', 'one
 
 const stockItem = (item: Item) =>
   `<span class="stock" title="${ITEM_NAME[item][1]}">${ITEM_ICON[item]}<b data-stock="${item}"></b><span class="sr">${ITEM_NAME[item][1]}</span></span>`;
+
+const toolButton = (tool: Tool, label: string) =>
+  `<button class="tool" data-action="${tool}" aria-pressed="false" title="${label}">${ITEM_ICON[tool]}<b data-stock="${tool}"></b><span class="sr">${label}</span></button>`;
 
 /** Leisten oben und unten. Schreibt nur ins Dokument, wenn sich etwas geändert hat. */
 export class Hud {
@@ -39,7 +45,8 @@ export class Hud {
     this.bottom.className = 'hud hud-bottom';
     this.bottom.innerHTML = `
       <div class="stocks">${STOCK.map(stockItem).join('')}</div>
-      <button class="road" data-action="road" aria-pressed="false" title="Strassen bauen">${ITEM_ICON.road}<b data-stock="road"></b><span class="sr">Strassen bauen</span></button>
+      ${toolButton('road', 'Strassen bauen')}
+      ${toolButton('widen', 'Strasse verbreitern')}
       <div class="speeds" role="group" aria-label="Tempo">
         <button data-action="pause" aria-pressed="false" title="Pause (Leertaste)">${PAUSE_ICON}<span class="sr">Pause</span></button>
         <button data-action="normal" aria-pressed="false" title="Normal (1)">${PLAY_ICON}<span class="sr">Normal</span></button>
@@ -63,7 +70,7 @@ export class Hud {
       if (action === 'pause') on.pause();
       else if (action === 'normal') on.speed(1);
       else if (action === 'fast') on.speed(3);
-      else if (action === 'road') on.roadMode();
+      else if (action === 'road' || action === 'widen') on.tool(action);
     });
   }
 
@@ -76,7 +83,7 @@ export class Hud {
     this.set(this.top, 'best', String(Math.max(state.best, game.score)));
     this.set(this.top, 'week', `Woche ${game.week}`);
     this.top.querySelector<HTMLElement>('[data-hud="progress"]')!.style.width = `${progress}%`;
-    for (const item of [...STOCK, 'road'] as const) {
+    for (const item of [...STOCK, 'road', 'widen'] as const) {
       const b = this.bottom.querySelector<HTMLElement>(`[data-stock="${item}"]`)!;
       b.textContent = String(game.inventory[item]);
       b.parentElement!.classList.toggle('empty', game.inventory[item] === 0);
@@ -84,7 +91,8 @@ export class Hud {
     this.press('pause', state.paused);
     this.press('normal', !state.paused && state.speed === 1);
     this.press('fast', !state.paused && state.speed === 3);
-    this.press('road', state.roadMode);
+    this.press('road', state.tool === 'road');
+    this.press('widen', state.tool === 'widen');
     this.overview.hidden = !state.zoomed;
   }
 

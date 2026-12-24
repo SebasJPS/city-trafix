@@ -21,11 +21,14 @@ export interface Selection {
   node: NodeId | null;
   lane: LaneId | null;
   roadPreview: [NodeId, NodeId] | null;
-  /** Strassenmodus: Raster und eigene Stücke zeigen */
-  roadMode: boolean;
+  /** Werkzeug, das eigene Stücke hervorhebt, beim Bauen auch das Raster */
+  tool: 'road' | 'widen' | null;
 }
 
 const ROAD_W = 0.62;
+const WIDE_W = 0.92;
+/** Abstand der Linie zwischen den zwei Spuren einer Richtung von der Mitte */
+const TRACK_LINE = 0.225;
 const DRIVE_W = 0.4;
 /** Grösster Massstab in Pixeln pro Feld */
 const MAX_SCALE = 80;
@@ -101,9 +104,10 @@ export class Renderer {
     const s = camera.scale * dpr;
     ctx.setTransform(s, 0, 0, s, camera.ox * dpr, camera.oy * dpr);
 
-    if (sel.roadMode) this.drawGrid(game);
+    if (sel.tool === 'road') this.drawGrid(game);
     this.drawRoads(game.net);
-    if (sel.roadMode) this.drawOwnRoads(game);
+    if (sel.tool) this.drawOwnRoads(game, sel.tool);
+    this.drawMarkings(game.net);
     this.drawSelection(game.net, sel);
     this.drawOneWays(game.net);
     this.drawControls(game);
@@ -171,9 +175,15 @@ export class Renderer {
 
   private drawRoads(net: Network): void {
     const streets = new Path2D();
+    const wide = new Path2D();
     const drives = new Path2D();
     for (const n of ALL_NODES) {
-      if (net.isStreet(n)) addStreetTile(streets, net.streetArms(n), centerOf(n));
+      if (net.isStreet(n)) {
+        const arms = net.streetArms(n);
+        const broad = arms.filter((d) => net.isWide(laneOf(n, d)));
+        if (broad.length < arms.length) addStreetTile(streets, arms, centerOf(n));
+        if (broad.length > 0) addStreetTile(wide, broad, centerOf(n));
+      }
       if (net.isBuilding(n)) {
         const c = centerOf(n);
         for (const d of net.drivewayArms(n)) {
@@ -188,10 +198,42 @@ export class Renderer {
     ctx.save();
     ctx.translate(0, 0.05);
     this.stroke(streets, ROAD_EDGE, ROAD_W + 0.08);
+    this.stroke(wide, ROAD_EDGE, WIDE_W + 0.08);
     this.stroke(drives, ROAD_EDGE, DRIVE_W + 0.08);
     ctx.restore();
     this.stroke(drives, ROAD, DRIVE_W);
     this.stroke(streets, ROAD, ROAD_W);
+    this.stroke(wide, ROAD, WIDE_W);
+  }
+
+  /** Mittellinie und Spurlinien der breiten Strassen, an Kreuzungen unterbrochen. */
+  private drawMarkings(net: Network): void {
+    const middle = new Path2D();
+    const between = new Path2D();
+    for (const n of ALL_NODES) {
+      const arms = net.streetArms(n).filter((d) => net.isWide(laneOf(n, d)));
+      if (arms.length === 0) continue;
+      const c = centerOf(n);
+      if (arms.length === 2 && net.streetArms(n).length === 2) {
+        addStreetTile(middle, arms, c);
+        if (arms[1] !== opposite(arms[0]!)) continue; // Spurlinien enden vor der Kurve
+      }
+      for (const d of arms) {
+        const r = rightOf(d);
+        for (const side of [-TRACK_LINE, TRACK_LINE]) {
+          const from = net.isJunction(n) ? 0.48 : 0;
+          between.moveTo(c.x + DX[d] * from + r.x * side, c.y + DY[d] * from + r.y * side);
+          between.lineTo(c.x + DX[d] * 0.5 + r.x * side, c.y + DY[d] * 0.5 + r.y * side);
+        }
+      }
+    }
+    const { ctx } = this;
+    ctx.save();
+    ctx.lineCap = 'butt';
+    this.stroke(middle, ROAD_EDGE, 0.035);
+    ctx.setLineDash([0.14, 0.22]);
+    this.stroke(between, ROAD_EDGE, 0.025);
+    ctx.restore();
   }
 
   private stroke(path: Path2D, color: string, width: number): void {
@@ -221,12 +263,13 @@ export class Renderer {
     }
   }
 
-  private drawOwnRoads(game: Game): void {
+  private drawOwnRoads(game: Game, tool: 'road' | 'widen'): void {
     for (const n of ALL_NODES) {
       for (const d of game.net.streetArms(n)) {
         if (d !== 1 && d !== 2) continue;
         const m = n + DX[d] + DY[d] * GRID_W;
-        if (game.isOwnRoad(n, m)) this.line(centerOf(n), centerOf(m), '#cfe3ee', ROAD_W * 0.6);
+        const own = tool === 'road' ? game.isOwnRoad(n, m) : game.isOwnWide(laneOf(n, d));
+        if (own) this.line(centerOf(n), centerOf(m), '#cfe3ee', ROAD_W * 0.6);
       }
     }
   }
@@ -239,7 +282,7 @@ export class Renderer {
         p.moveTo(a.x, a.y);
         p.lineTo(a.x + DX[d], a.y + DY[d]);
       }
-      this.stroke(p, 'rgba(59,130,184,0.22)', ROAD_W);
+      this.stroke(p, 'rgba(59,130,184,0.22)', net.isWide(sel.lane) ? WIDE_W : ROAD_W);
     }
     if (sel.node !== null) this.dot(centerOf(sel.node), 0.5, 'rgba(59,130,184,0.25)');
     if (sel.roadPreview) {
@@ -273,15 +316,15 @@ export class Renderer {
   private drawControls(game: Game): void {
     for (const n of ALL_NODES) {
       if (game.net.isJunction(n)) {
-        this.drawControl(n, game.controlAt(n), game.net.streetArms(n), game.time);
+        this.drawControl(game.net, n, game.controlAt(n), game.time);
       }
     }
   }
 
-  private drawControl(n: NodeId, c: Control, arms: readonly Dir[], time: number): void {
+  private drawControl(net: Network, n: NodeId, c: Control, time: number): void {
     const o = centerOf(n);
     if (c.kind === 'roundabout') {
-      this.dot(o, 0.5, ROAD);
+      this.dot(o, net.hasWideArm(n) ? 0.62 : 0.5, ROAD);
       this.dot(o, 0.16, ROAD_EDGE);
       this.dot({ x: o.x, y: o.y - 0.02 }, 0.13, '#a8c39a');
       return;
@@ -290,8 +333,8 @@ export class Renderer {
       this.dot(o, 0.06, ROAD_EDGE);
       return;
     }
-    for (const arm of arms) {
-      const line = this.stopLine(o, arm);
+    for (const arm of net.streetArms(n)) {
+      const line = this.stopLine(net, n, arm);
       if (c.kind === 'signal') {
         const shows = signalShows(c, time, arm);
         this.line(line.a, line.b, SIGNAL[shows], 0.07);
@@ -314,14 +357,18 @@ export class Renderer {
     }
   }
 
-  /** Haltelinie auf der rechten Spur eines Arms und der Platz für das Schild daneben. */
-  private stopLine(o: Point, arm: Dir): { a: Point; b: Point; sign: Point } {
+  /** Haltelinie auf der rechten Seite eines Arms und der Platz für das Schild daneben. */
+  private stopLine(net: Network, n: NodeId, arm: Dir): { a: Point; b: Point; sign: Point } {
+    const o = centerOf(n);
     const r = rightOf(opposite(arm));
+    const out = net.reach(n, arm) + 0.145;
     const at = (side: number): Point => ({
-      x: o.x + DX[arm] * 0.38 + r.x * side,
-      y: o.y + DY[arm] * 0.38 + r.y * side,
+      x: o.x + DX[arm] * out + r.x * side,
+      y: o.y + DY[arm] * out + r.y * side,
     });
-    return { a: at(LANE_OFFSET - 0.09), b: at(LANE_OFFSET + 0.09), sign: at(0.44) };
+    const wide = net.isWide(laneOf(n, arm));
+    const [from, to, sign] = wide ? [0.05, 0.4, 0.58] : [LANE_OFFSET - 0.09, LANE_OFFSET + 0.09, 0.44];
+    return { a: at(from), b: at(to), sign: at(sign) };
   }
 
   private dashedLine(a: Point, b: Point): void {
@@ -348,7 +395,7 @@ export class Renderer {
   private drawCars(game: Game, lag: number): void {
     const { ctx } = this;
     for (const car of game.traffic.cars) {
-      const p = carPose(car, lag);
+      const p = carPose(game.net, car, lag);
       ctx.save();
       ctx.translate(p.x, p.y);
       ctx.rotate(p.angle);

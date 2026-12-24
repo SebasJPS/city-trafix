@@ -1,19 +1,20 @@
 import {
   ACCEL,
-  APPROACH_POS,
+  APPROACH,
   BRAKE,
   CAR_LEN,
   CAR_SPEED,
   GAP,
   JAM_COST,
-  JUNCTION_R,
   REROUTE_AFTER,
   RING_AFTER,
+  WIDE_JUNCTION_PACE,
+  WIDE_SPEED,
 } from './config';
-import { type Candidate, entrySpeed, mayEnter } from './junctions';
-import { DIRS, laneDir, laneOf, laneTo, type Network, opposite } from './network';
+import { type Candidate, conflicts, entrySpeed, mayEnter } from './junctions';
+import { DIRS, laneDir, laneFrom, laneOf, laneTo, type Network, opposite } from './network';
 import { findRoute } from './routing';
-import type { Color, Control, LaneId, Movement, NodeId } from './types';
+import type { Color, Control, LaneId, Movement, NodeId, Track } from './types';
 
 export interface Car {
   id: number;
@@ -24,6 +25,10 @@ export interface Car {
   route: LaneId[];
   /** Aktuelle Spur ist route[leg]. */
   leg: number;
+  /** Fahrspur auf der aktuellen, der letzten und der nächsten Strecke. */
+  track: Track;
+  prevTrack: Track;
+  nextTrack: Track;
   /** Front des Autos, 0 bis 1 auf der Spur. */
   pos: number;
   speed: number;
@@ -37,10 +42,14 @@ export interface Car {
 
 export type NewCar = Pick<Car, 'id' | 'color' | 'home' | 'dest' | 'phase' | 'route'>;
 
-const STOP_LINE = 1 - JUNCTION_R;
 const PITCH = CAR_LEN + GAP;
-/** Ab dieser Position auf der nächsten Spur ist das Heck von der Kreuzung. */
-const CLEARED = JUNCTION_R + CAR_LEN;
+/** Erst ab diesem Unterschied lohnt sich die andere Spur. */
+const TRACK_SWITCH = 2;
+
+function turnBetween(into: LaneId, out: LaneId): 'straight' | 'left' | 'right' {
+  const turn = (laneDir(out) - laneDir(into) + 4) % 4;
+  return turn === 0 ? 'straight' : turn === 3 ? 'left' : 'right';
+}
 
 const brakingDistance = (v: number) => (v * v) / (2 * BRAKE);
 
@@ -53,7 +62,8 @@ interface Request {
 
 export class Traffic {
   readonly cars: Car[] = [];
-  private lanes = new Map<LaneId, Car[]>();
+  /** Autos je Fahrspur, Schlüssel ist Strecke * 2 + Fahrspur, vorderstes zuerst. */
+  private lanes = new Map<number, Car[]>();
   private nextRingCheck = 0;
 
   constructor(
@@ -61,19 +71,38 @@ export class Traffic {
     private readonly controlAt: (n: NodeId) => Control,
   ) {}
 
-  /** Autos einer Spur, vorderstes zuerst. */
+  /** Alle Autos einer Strecke, auf breiten Strassen zuerst die der rechten Fahrspur. */
   carsOnLane(l: LaneId): readonly Car[] {
-    return this.lanes.get(l) ?? [];
+    const left = this.onTrack(l, 1);
+    return left.length > 0 ? [...this.onTrack(l, 0), ...left] : this.onTrack(l, 0);
+  }
+
+  /** Autos einer Fahrspur, vorderstes zuerst. */
+  private onTrack(l: LaneId, track: Track): readonly Car[] {
+    return this.lanes.get(l * 2 + track) ?? [];
+  }
+
+  /** Haltelinie am Ende einer Strecke */
+  private stopLine(l: LaneId): number {
+    return 1 - this.net.reach(laneTo(l), opposite(laneDir(l)));
+  }
+
+  /** Ab dieser Position auf der Strecke hinter einer Kreuzung ist das Heck von ihr herunter. */
+  private cleared(l: LaneId): number {
+    return this.net.reach(laneFrom(l), laneDir(l)) + CAR_LEN;
   }
 
   /** Stellt ein Auto an den Anfang seiner Route. false, wenn dort kein Platz ist. */
   trySpawn(car: NewCar): boolean {
     const lane = car.route[0]!;
-    const last = this.rearmost(lane);
+    const last = this.rearmost(lane, 0);
     if (last && last.pos < PITCH) return false;
     const full: Car = {
       ...car,
       leg: 0,
+      track: 0,
+      prevTrack: 0,
+      nextTrack: 0,
       pos: 0,
       speed: 0,
       waitedS: 0,
@@ -122,17 +151,52 @@ export class Traffic {
     if (route) car.route = [...car.route.slice(0, from), ...route];
   }
 
-  readonly jamCost = (l: LaneId): number => JAM_COST * this.carsOnLane(l).length;
+  readonly jamCost = (l: LaneId): number => 
+    (JAM_COST * this.carsOnLane(l).length) / (this.net.isWide(l) ? 2 : 1);
 
-  private rearmost(l: LaneId): Car | undefined {
-    const cars = this.lanes.get(l);
-    return cars?.[cars.length - 1];
+  private rearmost(l: LaneId, track: Track): Car | undefined {
+    const cars = this.onTrack(l, track);
+    return cars[cars.length - 1];
   }
 
   private enterLane(car: Car, lane: LaneId): void {
-    const cars = this.lanes.get(lane);
+    const key = lane * 2 + car.track;
+    const cars = this.lanes.get(key);
     if (cars) cars.push(car);
-    else this.lanes.set(lane, [car]);
+    else this.lanes.set(key, [car]);
+  }
+
+  /**
+   * Fahrspur hinter dem nächsten Feld. Wer als Nächstes abbiegt, ordnet sich dafür ein,
+   * solange die Kolonne dort nicht viel länger ist. Über Kreuzungen bleibt man in seiner
+   * Spur, gewechselt wird eher bei Zufahrten. Breite Strassen verengen sich nur an Feldern
+   * mit Vortrittsregel, also wechselt sonst niemand.
+   */
+  private chooseTrack(car: Car): Track {
+    const exit = car.route[car.leg + 1];
+    if (exit === undefined || !this.net.isWide(exit)) return 0;
+    const node = laneFrom(exit);
+    if (!this.net.isGated(node)) return car.track;
+    const turn = turnBetween(car.route[car.leg]!, exit);
+    const ahead = this.nextTurn(car);
+    if (ahead?.last) return ahead.track;
+    const keeps = turn === 'straight' && this.net.isJunction(node);
+    const wanted = keeps ? car.track : (ahead?.track ?? (turn === 'left' ? 1 : 0));
+    const other: Track = wanted === 0 ? 1 : 0;
+    const longer = this.onTrack(exit, wanted).length - this.onTrack(exit, other).length;
+    return longer >= TRACK_SWITCH ? other : wanted;
+  }
+
+  /** Spur fürs nächste Abbiegen. `last`: vorher kommt kein Feld mehr, an dem man wechseln kann. */
+  private nextTurn(car: Car): { track: Track; last: boolean } | null {
+    let last = true;
+    for (let i = car.leg + 1; i + 1 < car.route.length; i++) {
+      if (!this.net.isGated(laneTo(car.route[i]!))) continue;
+      const turn = turnBetween(car.route[i]!, car.route[i + 1]!);
+      if (turn !== 'straight') return { track: turn === 'left' ? 1 : 0, last };
+      last = false;
+    }
+    return null;
   }
 
   // --- Einfahrten ---
@@ -174,8 +238,10 @@ export class Traffic {
   private requestOf(car: Car): Request | null {
     const lane = car.route[car.leg]!;
     const node = laneTo(lane);
-    if (car.pos < APPROACH_POS || car.granted === node || !this.net.isGated(node)) return null;
-    if (this.carsOnLane(lane).find((c) => c.granted !== node) !== car) return null;
+    const toLine = this.stopLine(lane) - car.pos;
+    if (toLine > APPROACH || car.granted === node || !this.net.isGated(node)) return null;
+    if (this.onTrack(lane, car.track).find((c) => c.granted !== node) !== car) return null;
+    car.nextTrack = this.chooseTrack(car);
     return {
       car,
       candidate: {
@@ -184,22 +250,33 @@ export class Traffic {
         stoppedS: car.stoppedS,
       },
       // Erst die letzte Kreuzung ganz verlassen, dann die nächste belegen.
-      due: car.granted === null && STOP_LINE - car.pos <= brakingDistance(car.speed) + 0.1,
+      due: car.granted === null && toLine <= brakingDistance(car.speed) + 0.1,
     };
   }
 
   private movementOver(car: Car, node: NodeId): Movement {
     const i = laneTo(car.route[car.leg]!) === node ? car.leg : car.leg - 1;
-    return { from: opposite(laneDir(car.route[i]!)), to: laneDir(car.route[i + 1]!) };
+    const before = i === car.leg;
+    const [into, out] = [car.route[i]!, car.route[i + 1]!];
+    const [wideIn, wideOut] = [this.net.isWide(into), this.net.isWide(out)];
+    return {
+      from: opposite(laneDir(into)),
+      to: laneDir(out),
+      fromTrack: before ? car.track : car.prevTrack,
+      toTrack: before ? car.nextTrack : car.track,
+      tight: wideIn && wideOut && turnBetween(into, out) === 'right',
+      wide: wideIn || wideOut,
+    };
   }
 
   /** Hat hinter der Kreuzung noch ein Auto Platz, ohne sie zu blockieren? */
   private exitIsFree(car: Car, onNode: readonly Car[]): boolean {
     const exit = car.route[car.leg + 1]!;
     const heading = onNode.filter(
-      (c) => c.route[c.leg] !== exit && c.route[c.leg + 1] === exit,
+      (c) =>
+        c.route[c.leg] !== exit && c.route[c.leg + 1] === exit && c.nextTrack === car.nextTrack,
     ).length;
-    return this.roomOn(exit) - heading * PITCH >= CLEARED;
+    return this.roomOn(exit, car.nextTrack) - heading * PITCH >= this.cleared(exit);
   }
 
   /**
@@ -207,6 +284,7 @@ export class Traffic {
    * Dann rücken alle Kolonnen des Rings gleichzeitig um ein Auto vor, notfalls auch bei Rot.
    */
   private releaseRings(): void {
+    this.releaseTails();
     const checked = new Set<Car>();
     for (const start of this.cars) {
       const path: Car[] = [];
@@ -220,14 +298,31 @@ export class Traffic {
       if (from < 0) continue;
       const ring = path.slice(from);
       const nodes = ring.map((c) => laneTo(c.route[c.leg]!));
-      const free = nodes.every(
-        (n, i) => nodes.indexOf(n) === i && !this.cars.some((c) => c.granted === n),
-      );
+      const moves = ring.map((c, i) => this.movementOver(c, nodes[i]!));
+      // Führt der Ring zweimal über dieselbe Kreuzung, dürfen sich die Fahrten nicht kreuzen.
+      const free = nodes.every((n, i) => {
+        const j = nodes.indexOf(n);
+        const crosses = j !== i && conflicts(this.controlAt(n), moves[j]!, moves[i]!);
+        return !crosses && !this.cars.some((c) => c.granted === n);
+      });
       if (!free) continue;
       ring.forEach((c, i) => {
         c.granted = nodes[i]!;
         c.grantedBy = this.controlAt(nodes[i]!);
       });
+    }
+  }
+
+  /**
+   * Rückt eine Haltelinie nach einem Umbau zurück, kann ein Heck auf der Kreuzung dahinter
+   * stehen bleiben. Es gibt sie nach einer Weile frei, sonst sperrt es sie für immer.
+   */
+  private releaseTails(): void {
+    for (const car of this.cars) {
+      const passed = car.granted !== null && car.granted !== laneTo(car.route[car.leg]!);
+      if (!passed || car.waitedS < RING_AFTER) continue;
+      car.granted = null;
+      car.grantedBy = null;
     }
   }
 
@@ -237,7 +332,7 @@ export class Traffic {
     if (car.granted !== null || !this.net.isGated(node) || this.exitIsFree(car, [])) return null;
     let lane: LaneId | null = car.route[car.leg + 1]!;
     while (lane !== null && !this.net.isGated(laneTo(lane))) lane = this.continuation(lane);
-    const front = lane === null ? undefined : this.carsOnLane(lane)[0];
+    const front = lane === null ? undefined : this.onTrack(lane, car.nextTrack)[0];
     return front && front.granted === null && front.waitedS >= RING_AFTER ? front : null;
   }
 
@@ -252,17 +347,17 @@ export class Traffic {
   }
 
   /** So weit kann die Front eines weiteren Autos auf der Spur sicher vorrücken. */
-  private roomOn(lane: LaneId): number {
+  private roomOn(lane: LaneId, track: Track): number {
     const node = laneTo(lane);
     if (this.net.isBuilding(node)) return Infinity;
-    const last = this.rearmost(lane);
+    const last = this.rearmost(lane, track);
     if (last) {
       if (last.granted === node) return Infinity;
       return last.pos + brakingDistance(last.speed) - PITCH;
     }
-    if (this.net.isGated(node)) return STOP_LINE;
+    if (this.net.isGated(node)) return this.stopLine(lane);
     const on = this.continuation(lane);
-    const next = on === null ? undefined : this.rearmost(on);
+    const next = on === null ? undefined : this.rearmost(on, track);
     return next ? 1 + next.pos + brakingDistance(next.speed) - PITCH : Infinity;
   }
 
@@ -271,17 +366,19 @@ export class Traffic {
   private nextSpeed(car: Car, dt: number): number {
     const lane = car.route[car.leg]!;
     const node = laneTo(lane);
-    let max = CAR_SPEED;
+    const limit = this.net.isWide(lane) ? WIDE_SPEED : CAR_SPEED;
+    // Wer von einer Hauptstrasse kommt, ist noch zu schnell und bremst ab.
+    let max = Math.max(limit, car.speed - BRAKE * dt);
     let gap = Infinity;
 
     if (this.net.isGated(node)) {
-      const toLine = STOP_LINE - car.pos;
+      const toLine = this.stopLine(lane) - car.pos;
       if (car.granted !== node) gap = Math.max(0, toLine);
-      const over = entrySpeed(car.granted === node ? car.grantedBy! : this.controlAt(node));
+      const over = this.speedOver(node, car.granted === node ? car.grantedBy! : this.controlAt(node));
       max = Math.min(max, Math.sqrt(over * over + 2 * BRAKE * Math.max(0, toLine)));
     }
-    if (car.granted !== null && car.granted !== node && car.pos < JUNCTION_R) {
-      max = Math.min(max, entrySpeed(car.grantedBy!));
+    if (car.granted !== null && car.granted !== node && car.pos < this.net.reach(laneFrom(lane), laneDir(lane))) {
+      max = Math.min(max, this.speedOver(car.granted, car.grantedBy!));
     }
     gap = Math.min(gap, this.gapToLeader(car));
 
@@ -289,14 +386,24 @@ export class Traffic {
     return Math.max(0, Math.min(max, car.speed + ACCEL * dt, safe));
   }
 
+  private speedOver(node: NodeId, control: Control): number {
+    if (!this.net.hasWideArm(node)) return entrySpeed(control);
+    return Math.min(WIDE_SPEED, entrySpeed(control) * WIDE_JUNCTION_PACE);
+  }
+
   private gapToLeader(car: Car): number {
-    const own = this.carsOnLane(car.route[car.leg]!);
+    const own = this.onTrack(car.route[car.leg]!, car.track);
     const i = own.indexOf(car);
     if (i > 0) return own[i - 1]!.pos - PITCH - car.pos;
+    const crosses = car.granted === laneTo(car.route[car.leg]!);
+    const track = crosses ? car.nextTrack : car.track;
     for (let ahead = 1; ahead <= 2; ahead++) {
       const lane = car.route[car.leg + ahead];
       if (lane === undefined) break;
-      const leader = this.rearmost(lane);
+      const node = laneFrom(lane);
+      // Vor einem Feld mit Vortrittsregel hält schon die Haltelinie das Auto auf.
+      if (this.net.isGated(node) && car.granted !== node) break;
+      const leader = this.rearmost(lane, track);
       if (leader && leader !== car) return ahead - car.pos + leader.pos - PITCH;
     }
     return Infinity;
@@ -308,16 +415,19 @@ export class Traffic {
     car.pos += speed * dt;
     this.trackWaiting(car, dt);
     if (car.pos >= 1) {
-      this.lanes.get(car.route[car.leg]!)!.shift();
+      const crossed = car.granted === laneTo(car.route[car.leg]!);
+      this.lanes.get(car.route[car.leg]! * 2 + car.track)!.shift();
       car.pos -= 1;
       car.leg += 1;
+      car.prevTrack = car.track;
+      if (crossed) car.track = car.nextTrack;
       if (car.leg >= car.route.length) return true;
       this.enterLane(car, car.route[car.leg]!);
     }
     if (
       car.granted !== null &&
       car.granted !== laneTo(car.route[car.leg]!) &&
-      car.pos >= CLEARED
+      car.pos >= this.cleared(car.route[car.leg]!)
     ) {
       car.granted = null;
       car.grantedBy = null;
@@ -326,7 +436,7 @@ export class Traffic {
   }
 
   private trackWaiting(car: Car, dt: number): void {
-    const atLine = STOP_LINE - car.pos < 0.05 && car.granted === null;
+    const atLine = this.stopLine(car.route[car.leg]!) - car.pos < 0.05 && car.granted === null;
     car.stoppedS = atLine && car.speed < 0.05 ? car.stoppedS + dt : 0;
     if (car.speed > 0.5) {
       car.waitedS = 0;

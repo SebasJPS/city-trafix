@@ -5,6 +5,8 @@ export const DT = 1 / 30;
 
 /** Tempo in Feldern pro Sekunde. */
 export const CAR_SPEED = 2.0;
+/** Tempo auf Hauptstrassen */
+export const WIDE_SPEED = 2.5;
 export const RIGHT_OF_WAY_SPEED = 0.45;
 /** Mit Stoppschildern ist klar, wer fährt, darum geht es zügiger als bei rechts vor links. */
 export const STOP_SPEED = 1;
@@ -25,10 +27,14 @@ export const GAP = 0.08;
  * zwischen zwei Kreuzungen passen: 1 - 2 * JUNCTION_R >= 2 * CAR_LEN + GAP.
  */
 export const JUNCTION_R = 0.235;
+/** Haltelinie vor einer breiten Querstrasse, deren äussere Spur weiter aussen liegt. */
+export const WIDE_JUNCTION_R = 0.42;
+/** Breite Kreuzungen sind länger, darum fährt man zügiger darüber. */
+export const WIDE_JUNCTION_PACE = WIDE_JUNCTION_R / JUNCTION_R;
 export const ACCEL = 4;
 export const BRAKE = 6;
-/** Ab hier zählt ein Auto als Anwärter auf die Kreuzung. */
-export const APPROACH_POS = 0.35;
+/** So nah an der Haltelinie zählt ein Auto als Anwärter auf die Kreuzung. */
+export const APPROACH = 0.415;
 /** Nach so vielen Sekunden Warten sucht ein Auto einen anderen Weg. */
 export const REROUTE_AFTER = 12;
 /** Nach so vielen Sekunden Stillstand wird geprüft, ob sich Autos im Kreis blockieren. */
@@ -45,6 +51,8 @@ export const JUNCTION_SPACING = 2;
 export const MAX_STREET_RUN = 10;
 /** Kürzere neue Strassen gäben zu enge Häuserblöcke. */
 export const MIN_NEW_STREET = 3;
+/** So oft wird eine neue Strasse breit, wenn sie an eine breite anschliesst. */
+export const WIDE_SHARE = 0.35;
 export const DEST_SPACING = 6;
 /** Häuser stehen nicht direkt neben ihrem Ziel. */
 export const HOUSE_DEST_SPACING = 4;
@@ -52,7 +60,7 @@ export const HOUSE_DEST_SPACING = 4;
 // --- Balance ---
 
 export const WEEK_S = 60;
-export const START_INVENTORY = { stop: 4, priority: 2, signal: 1, roundabout: 0, oneWay: 3, road: 0 };
+export const START_INVENTORY = { stop: 4, priority: 2, signal: 1, roundabout: 0, oneWay: 3, road: 0, widen: 0 };
 /** Belohnungspakete, das erste ist in Woche 1 immer dabei. */
 export const REWARDS = [
   { signal: 2 },
@@ -60,6 +68,7 @@ export const REWARDS = [
   { oneWay: 4, stop: 2 },
   { priority: 3, stop: 2 },
   { road: 5, oneWay: 2 },
+  { widen: 2 },
 ];
 export const GREEN_MIN = 2;
 export const GREEN_MAX = 12;

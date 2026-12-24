@@ -11,6 +11,7 @@ Ein Verkehrsspiel für den Browser im Stil von Mini Motorways. Die Stadt wächst
 | Auf eine Kreuzung tippen | Rechts vor links, Stopp, Vorfahrt, Ampel oder Kreisel wählen |
 | Auf eine Strasse tippen | Einbahn setzen, nochmals tippen dreht sie um, ein drittes Mal entfernt sie |
 | Strassenmodus, dann ziehen | Eigene Strassenstücke bauen, Antippen entfernt sie |
+| Strasse verbreitern, dann tippen | Macht einen Abschnitt zur Hauptstrasse mit zwei Spuren pro Richtung, nochmals tippen nimmt den Ausbau zurück |
 | Leertaste, `1`, `2` | Pause, normales Tempo, schnelles Tempo |
 | Mausrad oder zwei Finger, `+`, `-` | Zoomen, Ziehen verschiebt dann die Karte |
 | `0` oder «Ganze Stadt» | Wieder ganz herauszoomen |

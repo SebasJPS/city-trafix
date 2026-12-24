@@ -9,6 +9,8 @@ export const REASON_TEXT: Record<Reason, string> = {
   blocked: 'Hier kann keine Strasse hin.',
   occupied: 'Hier fährt gerade ein Auto.',
   notYours: 'Nur eigene Strassenstücke lassen sich entfernen.',
+  alreadyWide: 'Diese Strasse ist schon breit.',
+  tooTight: 'Hier ist zu wenig Platz zwischen den Kreuzungen.',
   notNow: 'Das geht gerade nicht.',
 };
 
@@ -20,6 +22,7 @@ export const ITEM_NAME: Record<Item, [string, string]> = {
   roundabout: ['Kreisel', 'Kreisel'],
   oneWay: ['Einbahn', 'Einbahnen'],
   road: ['Strassenstück', 'Strassenstücke'],
+  widen: ['Strassenausbau', 'Strassenausbauten'],
 };
 
 let hideTimer: ReturnType<typeof setTimeout> | undefined;
