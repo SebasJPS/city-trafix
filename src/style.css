@@ -544,6 +544,19 @@ button.figure svg {
   .sheet {
     padding: 22px 18px;
   }
+
+  .board {
+    font-size: 14px;
+  }
+
+  .board th {
+    font-size: 12px;
+  }
+
+  .board th,
+  .board td {
+    padding: 4px 3px;
+  }
 }
 
 @media (max-height: 480px) {
