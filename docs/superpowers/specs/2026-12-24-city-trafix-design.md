@@ -46,7 +46,7 @@ Gewählt: **C**.
 | Rechts vor links | Standard, kostenlos. Stockt bei viel Verkehr. |
 | Stoppschild | Gilt für eine Zufahrt: anhalten, dann allen anderen Vortritt lassen **(Annahme)**. |
 | Vorfahrtsstrasse | Zwei Zufahrten haben Vorfahrt, die übrigen warten. |
-| Ampel | Zwei Phasen, Grünzeit je Phase einstellbar. |
+| Ampel | Zwei Phasen, Grünzeit je Phase einstellbar. Kommt bei Grün niemand und wartet gegenüber jemand, schaltet sie früher um. |
 | Kreisel | Einfahrende warten auf Fahrzeuge im Kreis. |
 | Einbahnstrasse | Gilt für einen Strassenabschnitt zwischen zwei Kreuzungen, Richtung umkehrbar. |
 

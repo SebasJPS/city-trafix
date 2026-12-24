@@ -1,4 +1,13 @@
-import { CAR_SPEED, RIGHT_OF_WAY_SPEED, ROUNDABOUT_SPEED, SIGNAL_CLEAR, STOP_HOLD } from './config';
+import {
+  CAR_SPEED,
+  GREEN_HOLD,
+  PRIORITY_SPEED,
+  RIGHT_OF_WAY_SPEED,
+  ROUNDABOUT_SPEED,
+  SIGNAL_CLEAR,
+  STOP_HOLD,
+  STOP_SPEED,
+} from './config';
 import type { Network } from './network';
 import type { Control, Dir, Movement, NodeId } from './types';
 
@@ -9,6 +18,9 @@ export interface Candidate {
 }
 
 type Signal = Extract<Control, { kind: 'signal' }>;
+
+const NORTH_SOUTH: readonly Dir[] = [0, 2];
+const EAST_WEST: readonly Dir[] = [1, 3];
 
 const same = (a: Movement, b: Movement) => a.from === b.from && a.to === b.to;
 
@@ -72,6 +84,19 @@ export function signalShows(c: Signal, time: number, from: Dir): 'green' | 'yell
   return t >= end && t < end + SIGNAL_CLEAR ? 'yellow' : 'red';
 }
 
+/** Beendet ein Grün vorzeitig, wenn dort niemand kommt und auf der anderen Seite jemand wartet. */
+export function shortenGreen(c: Signal, time: number, busy: (arm: Dir) => boolean): Signal {
+  const [first, second] = c.green;
+  const t = (time - c.since) % (first + second + 2 * SIGNAL_CLEAR);
+  const phase = t < first + SIGNAL_CLEAR ? 0 : 1;
+  const shown = phase === 0 ? t : t - first - SIGNAL_CLEAR;
+  const left = c.green[phase] - shown;
+  if (shown < GREEN_HOLD || left <= 0) return c;
+  const [own, other] = phase === 0 ? [NORTH_SOUTH, EAST_WEST] : [EAST_WEST, NORTH_SOUTH];
+  if (own.some(busy) || !other.some(busy)) return c;
+  return { ...c, since: c.since - left };
+}
+
 const waitsLonger = (a: Candidate, b: Candidate) =>
   a.waitedS > b.waitedS || (a.waitedS === b.waitedS && a.movement.from < b.movement.from);
 
@@ -109,8 +134,16 @@ export function mayEnter(
 
 /** Tempo über die Kreuzung in Feldern pro Sekunde. */
 export function entrySpeed(c: Control): number {
-  if (c.kind === 'rightOfWay') return RIGHT_OF_WAY_SPEED;
-  return c.kind === 'roundabout' ? ROUNDABOUT_SPEED : CAR_SPEED;
+  switch (c.kind) {
+    case 'rightOfWay':
+      return c.stops.length > 0 ? STOP_SPEED : RIGHT_OF_WAY_SPEED;
+    case 'priority':
+      return PRIORITY_SPEED;
+    case 'roundabout':
+      return ROUNDABOUT_SPEED;
+    default:
+      return CAR_SPEED;
+  }
 }
 
 /** Regel eines Felds ohne Eingriff: Zufahrten warten, sonst rechts vor links. */

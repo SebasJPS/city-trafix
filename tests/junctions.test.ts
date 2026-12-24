@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { type Candidate, conflicts, entrySpeed, mayEnter, signalShows, yieldsTo } from '../src/sim/junctions';
+import { SIGNAL_CLEAR } from '../src/sim/config';
+import { type Candidate, conflicts, entrySpeed, mayEnter, shortenGreen, signalShows, yieldsTo } from '../src/sim/junctions';
 import type { Control, Dir, Movement } from '../src/sim/types';
 
 const NAMES = 'NOSW';
@@ -91,13 +92,13 @@ test('besetzte Kreuzung sperrt Bewegungen im Konflikt', () => {
 
 test('Ampelzyklus', () => {
   expect(signalShows(signal, 4.9, 0)).toBe('green');
-  expect(signalShows(signal, 5.5, 0)).toBe('yellow');
+  expect(signalShows(signal, 5.2, 0)).toBe('yellow');
   expect(signalShows(signal, 6.5, 0)).toBe('red');
-  expect(signalShows(signal, 10.1, 0)).toBe('green');
+  expect(signalShows(signal, 9.1, 0)).toBe('green');
   expect(signalShows(signal, 6.5, 1)).toBe('green');
-  expect(signalShows(signal, 9.5, 1)).toBe('yellow');
+  expect(signalShows(signal, 8.7, 1)).toBe('yellow');
   expect(mayEnter(signalControl, cand('WO'), [], [], 1)).toBe(false);
-  expect(mayEnter(signalControl, cand('NS'), [], [], 5.5)).toBe(false);
+  expect(mayEnter(signalControl, cand('NS'), [], [], 5.2)).toBe(false);
 });
 
 test('Wartende bei Rot halten den Grünen nicht auf', () => {
@@ -120,6 +121,32 @@ test('vier Autos blockieren sich: nur das am längsten wartende fährt', () => {
 test('Tempo auf der Kreuzung', () => {
   expect(entrySpeed(right)).toBe(0.45);
   expect(entrySpeed(roundabout)).toBe(1.2);
-  expect(entrySpeed(priority)).toBe(2);
+  expect(entrySpeed({ kind: 'rightOfWay', stops: [1] })).toBe(1);
+  expect(entrySpeed(priority)).toBe(1.2);
   expect(entrySpeed(signalControl)).toBe(2);
+});
+
+describe('Ampel schaltet nach Bedarf', () => {
+  const c = { kind: 'signal' as const, green: [5, 5] as [number, number], since: 0 };
+  const only = (...arms: Dir[]) => (d: Dir) => arms.includes(d);
+
+  test('bricht ein leeres Grün ab, wenn auf der anderen Seite jemand wartet', () => {
+    const next = shortenGreen(c, 2, only(1));
+    expect(signalShows(next, 2, 0)).toBe('yellow');
+    expect(signalShows(next, 2 + SIGNAL_CLEAR + 0.01, 1)).toBe('green');
+  });
+
+  test('gilt auch für die zweite Phase', () => {
+    const t = 5 + SIGNAL_CLEAR + 2;
+    const next = shortenGreen(c, t, only(2));
+    expect(signalShows(next, t, 1)).toBe('yellow');
+    expect(signalShows(next, t + SIGNAL_CLEAR + 0.01, 0)).toBe('green');
+  });
+
+  test('ändert nichts, solange die grüne Seite fährt, niemand wartet oder das Grün ganz neu ist', () => {
+    expect(shortenGreen(c, 2, only(0, 1))).toBe(c);
+    expect(shortenGreen(c, 2, only())).toBe(c);
+    expect(shortenGreen(c, 0.5, only(1))).toBe(c);
+    expect(shortenGreen(c, 5 + SIGNAL_CLEAR / 2, only(1))).toBe(c); // schon gelb
+  });
 });

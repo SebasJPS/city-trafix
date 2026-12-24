@@ -25,7 +25,7 @@ import {
   WEEK_S,
 } from './config';
 import { type Area, type Building, createStartCity, growBuilding, growStreet } from './growth';
-import { defaultControl } from './junctions';
+import { defaultControl, shortenGreen } from './junctions';
 import { DIRS, laneBetween, laneOf, type Network, reverse } from './network';
 import { type Inventory, type Item, offerRewards, type Reward } from './rewards';
 import { createRng, type Rng } from './rng';
@@ -166,6 +166,7 @@ export class Game {
   step(): void {
     if (this.status !== 'running') return;
     this.ticks++;
+    this.updateSignals();
     this.growCity();
     this.createDemand();
     this.dispatchCars();
@@ -339,6 +340,17 @@ export class Game {
       if (!this.net.hasLane(l)) return true;
       return this.traffic.carsOnLane(l).length === 0 && this.traffic.carsOnLane(reverse(l)).length === 0;
     });
+  }
+
+  private updateSignals(): void {
+    for (const [n, c] of this.controls) {
+      if (c.kind !== 'signal') continue;
+      const next = shortenGreen(c, this.time, (d) => {
+        const l = reverse(laneOf(n, d));
+        return this.net.hasLane(l) && this.traffic.carsOnLane(l).length > 0;
+      });
+      if (next !== c) this.controls.set(n, next);
+    }
   }
 
   // --- Wachstum ---

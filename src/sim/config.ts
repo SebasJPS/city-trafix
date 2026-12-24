@@ -6,9 +6,14 @@ export const DT = 1 / 30;
 /** Tempo in Feldern pro Sekunde. */
 export const CAR_SPEED = 2.0;
 export const RIGHT_OF_WAY_SPEED = 0.45;
+/** Mit Stoppschildern ist klar, wer fährt, darum geht es zügiger als bei rechts vor links. */
+export const STOP_SPEED = 1;
+export const PRIORITY_SPEED = 1.2;
 export const ROUNDABOUT_SPEED = 1.2;
 /** Räumzeit zwischen zwei Ampelphasen in Sekunden. */
-export const SIGNAL_CLEAR = 1;
+export const SIGNAL_CLEAR = 0.5;
+/** So lange bleibt eine Ampel mindestens grün, auch wenn niemand kommt. */
+export const GREEN_HOLD = 1;
 /** Mindesthalt am Stoppschild in Sekunden. */
 export const STOP_HOLD = 0.5;
 
@@ -46,7 +51,7 @@ export const HOUSE_DEST_SPACING = 4;
 
 // --- Balance ---
 
-export const WEEK_S = 75;
+export const WEEK_S = 60;
 export const START_INVENTORY = { stop: 4, priority: 2, signal: 1, roundabout: 0, oneWay: 3, road: 0 };
 /** Belohnungspakete, das erste ist in Woche 1 immer dabei. */
 export const REWARDS = [
@@ -60,16 +65,16 @@ export const GREEN_MIN = 2;
 export const GREEN_MAX = 12;
 
 /** Sekunden zwischen zwei Gebäuden, sinkt bis Woche `RAMP_WEEKS` vom ersten zum zweiten Wert. */
-export const BUILDING_EVERY = [6, 3] as const;
+export const BUILDING_EVERY = [4.5, 2.5] as const;
 export const RAMP_WEEKS = 8;
 /** Farben mit weniger Häusern pro Ziel bekommen sofort Nachschub. */
 export const MIN_HOUSES_PER_DEST = 2;
 /** Sekunden zwischen zwei Fahrtwünschen eines Ziels, sinkt mit seinem Alter bis `PIN_RAMP_S`. */
-export const PIN_EVERY = [7, 4] as const;
-export const PIN_RAMP_S = 120;
+export const PIN_EVERY = [5, 3] as const;
+export const PIN_RAMP_S = 90;
 /** Um diesen Anteil nehmen die Fahrtwünsche jede Woche zusätzlich zu. */
-export const PIN_GROWTH = 0.06;
-export const STREET_EVERY = 35;
+export const PIN_GROWTH = 0.08;
+export const STREET_EVERY = 28;
 export const GROWTH_RETRY = 1;
 /** Ab so vielen Häusern pro Ziel bekommt eine Farbe ein weiteres Ziel. */
 export const HOUSES_PER_DEST = 4;

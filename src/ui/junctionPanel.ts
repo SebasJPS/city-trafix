@@ -13,7 +13,7 @@ const OPTIONS: readonly { id: OptionId; label: string; item: Item | null; hint: 
   { id: 'plain', label: 'Rechts vor links', item: null, hint: 'Gratis, stockt aber bei viel Verkehr.' },
   { id: 'stop', label: 'Stopp', item: 'stop', hint: 'Tippe auf die Arme, die anhalten sollen.' },
   { id: 'priority', label: 'Vorfahrt', item: 'priority', hint: 'Tippe auf einen Arm, um ihm Vorfahrt zu geben.' },
-  { id: 'signal', label: 'Ampel', item: 'signal', hint: 'Mehr Grün für die Richtung mit mehr Verkehr.' },
+  { id: 'signal', label: 'Ampel', item: 'signal', hint: 'Mehr Grün für die Richtung mit mehr Verkehr. Leeres Grün endet früher.' },
   { id: 'roundabout', label: 'Kreisel', item: 'roundabout', hint: 'Gut, wenn aus allen Richtungen ähnlich viel kommt.' },
 ];
 

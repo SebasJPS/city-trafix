@@ -42,7 +42,8 @@ describe('Balance über 10 Startwerte', () => {
     expect(Math.min(...idle)).toBeGreaterThan(120);
   });
 
-  test('ohne Eingriffe verliert man', () => {
+  test('ohne Eingriffe wird es bald eng', () => {
+    expect(median(idle)).toBeLessThan(7 * 60);
     expect(Math.max(...idle)).toBeLessThan(MAX_S);
   });
 });

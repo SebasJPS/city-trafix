@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { CARS_PER_HOUSE, DT } from '../src/sim/config';
+import { CARS_PER_HOUSE, DT, WEEK_S } from '../src/sim/config';
 import { Game } from '../src/sim/game';
 import { DIRS, laneBetween, laneOf, laneTo, neighbor, nodeAt, reverse } from '../src/sim/network';
 import type { LaneId } from '../src/sim/types';
@@ -61,7 +61,7 @@ test('Woche endet mit einer Belohnung, die nur einmal zählt', () => {
     g.step();
   }
   expect(g.status).toBe('reward');
-  expect(g.time).toBeCloseTo(75, 0);
+  expect(g.time).toBeCloseTo(WEEK_S, 0);
   const { time } = g;
   g.step();
   expect(g.time).toBe(time);
@@ -258,7 +258,7 @@ describe('eigene Strassenstücke', () => {
 test('die Stadt wächst: Strassen, Häuser und Farben', () => {
   const g = new Game(3);
   const start = g.buildings.length;
-  playCalm(g, 75 * 5);
+  playCalm(g, WEEK_S * 5);
   expect(g.buildings.length).toBeGreaterThan(start + 15);
   expect(new Set(g.buildings.map((b) => b.color)).size).toBe(5);
   expect(junctionsOf(g).length).toBeGreaterThan(6);
@@ -274,4 +274,16 @@ test('Reproduzierbarkeit', () => {
     return JSON.stringify([g.score, g.time, g.buildings, g.destinations, g.traffic.cars, g.inventory]);
   };
   expect(digest()).toBe(digest());
+});
+
+test('Ampel verkürzt im Spiel leeres Grün und hält die gewählten Zeiten sonst ein', () => {
+  const g = new Game(1);
+  const node = grownUntil(g, 1)[0]!;
+  g.inventory.signal = 1;
+  g.setControl(node, { kind: 'signal', green: [12, 12], since: 0 });
+  const start = g.controlAt(node);
+  playCalm(g, 200);
+  const c = g.controlAt(node);
+  expect(c).toMatchObject({ kind: 'signal', green: [12, 12] });
+  expect(c).not.toEqual(start);
 });
