@@ -4,7 +4,7 @@ import type { Area, Building } from '../sim/growth';
 import { signalShows } from '../sim/junctions';
 import { DIRS, DX, DY, laneDir, laneFrom, laneOf, type Network, opposite, reverse } from '../sim/network';
 import type { Color, Control, Dir, LaneId, NodeId } from '../sim/types';
-import { type Camera, fitCamera, type Insets } from './camera';
+import { type Camera, cityView, fitCamera, type Insets } from './camera';
 import { carPose, centerOf, LANE_OFFSET, type Point, rightOf } from './pose';
 import { GROUND, INK, MARK, PAINT, PAINT_DARK, ROAD, ROAD_EDGE, SIGNAL } from './theme';
 
@@ -48,7 +48,7 @@ export class Renderer {
   }
 
   draw(game: Game, sel: Selection, lag = 0): void {
-    this.follow(game.area);
+    this.follow(cityView(game.net));
     const { ctx, camera } = this;
     const dpr = this.canvas.width / Math.max(1, this.width);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -68,7 +68,7 @@ export class Renderer {
     for (const d of game.destinations) this.drawDestination(d.building, d.pins, d.overflow, game.time);
   }
 
-  /** Zoomt sanft auf die wachsende Baufläche. */
+  /** Zoomt sanft mit der wachsenden Stadt hinaus. */
   private follow(target: Area): void {
     const now = this.shown ?? target;
     const near = (a: number, b: number) => (Math.abs(b - a) < 0.005 ? b : a + (b - a) * 0.04);
@@ -129,7 +129,7 @@ export class Renderer {
   }
 
   private drawGrid(game: Game): void {
-    const { x0, y0, x1, y1 } = game.area;
+    const { x0, y0, x1, y1 } = cityView(game.net);
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) this.dot({ x: x + 0.5, y: y + 0.5 }, 0.05, ROAD_EDGE);
     }

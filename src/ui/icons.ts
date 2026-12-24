@@ -1,0 +1,33 @@
+import type { Item } from '../sim/rewards';
+
+const svg = (body: string) =>
+  `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+
+export const ITEM_ICON: Record<Item, string> = {
+  stop: svg(
+    '<path d="M8.5 3h7L21 8.5v7L15.5 21h-7L3 15.5v-7z" fill="#e0483e" stroke="none"/><path d="M8 12h8" stroke="#fff" stroke-width="2.6"/>',
+  ),
+  priority: svg(
+    '<path d="M12 2.5 21.5 12 12 21.5 2.5 12z" fill="#fffdf8" stroke="#33302b" stroke-width="1.4"/><path d="M12 6.5 17.5 12 12 17.5 6.5 12z" fill="#f0b429" stroke="none"/>',
+  ),
+  signal: svg(
+    '<rect x="7.5" y="2" width="9" height="20" rx="4" fill="#33302b" stroke="none"/><circle cx="12" cy="6.7" r="2" fill="#e0483e" stroke="none"/><circle cx="12" cy="12" r="2" fill="#f0b429" stroke="none"/><circle cx="12" cy="17.3" r="2" fill="#2fa36b" stroke="none"/>',
+  ),
+  roundabout: svg(
+    '<circle cx="12" cy="12" r="10" fill="#3b82b8" stroke="none"/><path d="M16.6 9.3A5.4 5.4 0 0 0 7 10M7.4 14.7a5.4 5.4 0 0 0 9.6-.7" stroke="#fff"/><path d="M6.6 7.2 7 10l2.8-.4M17.4 16.8 17 14l-2.8.4" stroke="#fff"/>',
+  ),
+  oneWay: svg(
+    '<rect x="2" y="7" width="20" height="10" rx="2.5" fill="#3b82b8" stroke="none"/><path d="M6 12h11M13.8 9.2 17 12l-3.2 2.8" stroke="#fff"/>',
+  ),
+  road: svg(
+    '<path d="M7.5 3 4 21h16L16.5 3z" fill="#8d8674" stroke="none"/><path d="M12 5.5v2.6M12 11v2.8M12 16.6v2.6" stroke="#fff"/>',
+  ),
+};
+
+export const RIGHT_ICON = svg('<path d="M12 21V4M7.5 8.5 12 4l4.5 4.5M20 13h-4.5M4 13h4.5"/>');
+export const PAUSE_ICON = svg('<path d="M8.5 5v14M15.5 5v14" stroke-width="3.4"/>');
+export const PLAY_ICON = svg('<path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/>');
+export const FAST_ICON = svg(
+  '<path d="M4 6.5v11l7.5-5.5zM12.5 6.5v11L20 12z" fill="currentColor"/>',
+);
+export const CLOSE_ICON = svg('<path d="m6 6 12 12M18 6 6 18"/>');

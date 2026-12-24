@@ -1,4 +1,6 @@
+import { GRID_H, GRID_W, START_AREA } from '../sim/config';
 import type { Area } from '../sim/growth';
+import { type Network, nodeX, nodeY } from '../sim/network';
 
 /** Bildschirm = Welt * scale + Versatz, in CSS-Pixeln. */
 export interface Camera {
@@ -36,3 +38,16 @@ export const toScreen = (c: Camera, x: number, y: number) => ({
   x: x * c.scale + c.ox,
   y: y * c.scale + c.oy,
 });
+
+/** Ausschnitt um die gebaute Stadt mit einem Feld Rand, nie kleiner als die Startfläche. */
+export function cityView(net: Network): Area {
+  const view = { ...START_AREA };
+  for (let n = 0; n < GRID_W * GRID_H; n++) {
+    if (!net.isStreet(n) && !net.isBuilding(n)) continue;
+    view.x0 = Math.min(view.x0, Math.max(0, nodeX(n) - 1));
+    view.y0 = Math.min(view.y0, Math.max(0, nodeY(n) - 1));
+    view.x1 = Math.max(view.x1, Math.min(GRID_W - 1, nodeX(n) + 1));
+    view.y1 = Math.max(view.y1, Math.min(GRID_H - 1, nodeY(n) + 1));
+  }
+  return view;
+}

@@ -1,6 +1,9 @@
 import { expect, test } from 'vitest';
-import { fitCamera, toScreen, toWorld } from '../src/render/camera';
+import { cityView, fitCamera, toScreen, toWorld } from '../src/render/camera';
+import { START_AREA } from '../src/sim/config';
+import { Game } from '../src/sim/game';
 import { nodeAt } from '../src/sim/network';
+import { playCalm } from './helpers/play';
 
 const areas = [
   { x0: 0, y0: 0, x1: 31, y1: 19 },
@@ -32,4 +35,18 @@ test('ein Tipp auf die Feldmitte trifft das Feld', () => {
   const s = toScreen(cam, 17.5, 4.5);
   const w = toWorld(cam, s.x, s.y);
   expect(nodeAt(Math.floor(w.x), Math.floor(w.y))).toBe(nodeAt(17, 4));
+});
+
+test('Ausschnitt umfasst die gebaute Stadt mit Rand, mindestens die Startfläche', () => {
+  const g = new Game(3);
+  expect(cityView(g.net)).toEqual(START_AREA);
+  playCalm(g, 400);
+  const view = cityView(g.net);
+  for (let n = 0; n < 640; n++) {
+    if (!g.net.isStreet(n) && !g.net.isBuilding(n)) continue;
+    expect(n % 32).toBeGreaterThanOrEqual(view.x0);
+    expect(n % 32).toBeLessThanOrEqual(view.x1);
+    expect(Math.floor(n / 32)).toBeGreaterThanOrEqual(view.y0);
+    expect(Math.floor(n / 32)).toBeLessThanOrEqual(view.y1);
+  }
 });
