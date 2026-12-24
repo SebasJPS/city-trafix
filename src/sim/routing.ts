@@ -63,3 +63,25 @@ export function driveOut(net: Network, building: NodeId): LaneId {
 export function canReach(net: Network, fromBuilding: NodeId, toBuilding: NodeId): boolean {
   return findRoute(net, driveOut(net, fromBuilding), toBuilding) !== null;
 }
+
+/** Alle Gebäude, die von einem Gebäude aus erreichbar sind. */
+export function reachableBuildings(net: Network, from: NodeId): Set<NodeId> {
+  const seen = new Uint8Array(LANES);
+  const found = new Set<NodeId>();
+  const queue = [driveOut(net, from)];
+  seen[queue[0]!] = 1;
+  for (const l of queue) {
+    const n = laneTo(l);
+    if (net.isBuilding(n)) {
+      found.add(n);
+      continue;
+    }
+    for (const d of DIRS) {
+      const next = laneOf(n, d);
+      if (d === opposite(laneDir(l)) || seen[next] || !net.hasLane(next) || !net.isOpen(next)) continue;
+      seen[next] = 1;
+      queue.push(next);
+    }
+  }
+  return found;
+}

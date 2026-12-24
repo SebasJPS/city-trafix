@@ -1,0 +1,465 @@
+import {
+  AREA_WEEKS,
+  BUILDING_EVERY,
+  CARS_PER_HOUSE,
+  DISPATCH_EVERY,
+  DT,
+  GREEN_MAX,
+  GREEN_MIN,
+  GRID_H,
+  GRID_W,
+  GROWTH_RETRY,
+  HOUSES_PER_DEST,
+  OVERFLOW_S,
+  PIN_EVERY,
+  PIN_LIMIT,
+  RAMP_WEEKS,
+  RECOVER_S,
+  START_AREA,
+  START_INVENTORY,
+  STAY_S,
+  STREET_EVERY,
+  WEEK_S,
+} from './config';
+import { type Area, type Building, createStartCity, growBuilding, growStreet } from './growth';
+import { defaultControl } from './junctions';
+import { DIRS, laneBetween, laneOf, type Network, reverse } from './network';
+import { type Inventory, type Item, offerRewards, type Reward } from './rewards';
+import { createRng, type Rng } from './rng';
+import { driveOut, findRoute, reachableBuildings } from './routing';
+import { type Car, Traffic } from './traffic';
+import type { Color, Control, LaneId, NodeId, SelectableControl } from './types';
+
+export type Reason =
+  | 'noStock'
+  | 'notJunction'
+  | 'badArms'
+  | 'unreachable'
+  | 'blocked'
+  | 'occupied'
+  | 'notYours'
+  | 'notNow';
+export type Result = { ok: true } | { ok: false; reason: Reason };
+
+export interface Destination {
+  building: Building;
+  /** Offene Fahrtwünsche */
+  pins: number;
+  /** 0 bis 1, bei 1 ist das Spiel vorbei */
+  overflow: number;
+  /** Autos, die schon unterwegs hierher sind */
+  assigned: number;
+  nextPin: number;
+}
+
+interface House {
+  building: Building;
+  free: number;
+}
+
+interface OneWay {
+  lanes: LaneId[];
+  flipped: boolean;
+}
+
+export const COLORS: readonly Color[] = ['red', 'blue', 'yellow', 'green', 'purple'];
+
+const OK: Result = { ok: true };
+const fail = (reason: Reason): Result => ({ ok: false, reason });
+const lerp = (a: number, b: number, t: number) => a + (b - a) * Math.min(1, Math.max(0, t));
+
+/** Was eine Regel aus dem Inventar braucht. */
+function costOf(c: Control | undefined): Reward {
+  switch (c?.kind) {
+    case 'rightOfWay':
+      return { stop: c.stops.length };
+    case 'priority':
+      return { priority: 1 };
+    case 'signal':
+      return { signal: 1 };
+    case 'roundabout':
+      return { roundabout: 1 };
+    default:
+      return {};
+  }
+}
+
+/** Baufläche einer Woche, sie wächst bis zum ganzen Raster. */
+export function areaOfWeek(week: number): Area {
+  const t = (week - 1) / (AREA_WEEKS - 1);
+  return {
+    x0: Math.round(lerp(START_AREA.x0, 0, t)),
+    y0: Math.round(lerp(START_AREA.y0, 0, t)),
+    x1: Math.round(lerp(START_AREA.x1, GRID_W - 1, t)),
+    y1: Math.round(lerp(START_AREA.y1, GRID_H - 1, t)),
+  };
+}
+
+export class Game {
+  readonly net: Network;
+  readonly buildings: Building[];
+  readonly traffic: Traffic;
+  readonly destinations: Destination[] = [];
+  readonly inventory: Inventory = { ...START_INVENTORY };
+  week = 1;
+  score = 0;
+  status: 'running' | 'reward' | 'over' = 'running';
+  offer: [Reward, Reward] | null = null;
+
+  private ticks = 0;
+  private weekStart = 0;
+  private nextCar = 1;
+  private readonly houses: House[] = [];
+  private readonly controls = new Map<NodeId, SelectableControl>();
+  private oneWays: OneWay[] = [];
+  private readonly ownRoads = new Set<LaneId>();
+  private parked: { car: Car; until: number }[] = [];
+
+  // Getrennte Zufallsquellen, damit Eingriffe das Wachstum möglichst wenig verändern.
+  private readonly growthRng: Rng;
+  private readonly demandRng: Rng;
+  private readonly rewardRng: Rng;
+  private readonly wantedColors: Color[] = [];
+  private nextBuilding: number = BUILDING_EVERY[0];
+  private nextStreet: number = STREET_EVERY / 2;
+  private nextDispatch = 0;
+
+  constructor(seed: number) {
+    this.growthRng = createRng(seed);
+    this.demandRng = createRng(seed ^ 0x5bd1e995);
+    this.rewardRng = createRng(seed ^ 0x2545f491);
+    const start = createStartCity(this.growthRng);
+    this.net = start.net;
+    this.buildings = [];
+    this.traffic = new Traffic(this.net, (n) => this.controlAt(n));
+    for (const b of start.buildings) this.moveIn(b);
+  }
+
+  /** Spielzeit in Sekunden */
+  get time(): number {
+    return this.ticks * DT;
+  }
+
+  get weekProgress(): number {
+    return Math.min(1, (this.time - this.weekStart) / WEEK_S);
+  }
+
+  get area(): Area {
+    return areaOfWeek(this.week);
+  }
+
+  controlAt(n: NodeId): Control {
+    return (this.net.isJunction(n) && this.controls.get(n)) || defaultControl(this.net, n);
+  }
+
+  isOwnRoad(a: NodeId, b: NodeId): boolean {
+    const l = laneBetween(a, b);
+    return this.ownRoads.has(l) || this.ownRoads.has(reverse(l));
+  }
+
+  /** Ein fester Zeitschritt. Steht still, solange eine Belohnung wartet oder das Spiel vorbei ist. */
+  step(): void {
+    if (this.status !== 'running') return;
+    this.ticks++;
+    this.growCity();
+    this.createDemand();
+    this.dispatchCars();
+    for (const car of this.traffic.step(DT, this.time)) this.arrive(car);
+    this.sendHome();
+    this.updateOverflow();
+    if (this.status === 'running' && this.weekProgress >= 1) {
+      this.offer = offerRewards(this.week, this.rewardRng);
+      this.status = 'reward';
+    }
+  }
+
+  // --- Befehle ---
+
+  chooseReward(i: 0 | 1): Result {
+    if (this.status !== 'reward' || !this.offer) return fail('notNow');
+    this.give(this.offer[i]);
+    this.offer = null;
+    this.status = 'running';
+    this.week++;
+    this.weekStart = this.time;
+    const color = COLORS[this.week - 1];
+    if (color) this.wantedColors.push(color);
+    return OK;
+  }
+
+  setControl(n: NodeId, wanted: SelectableControl): Result {
+    if (this.status === 'over') return fail('notNow');
+    if (!this.net.isJunction(n)) return fail('notJunction');
+    const arms = this.net.streetArms(n);
+    const old = this.controls.get(n);
+    let next = wanted;
+    if (wanted.kind === 'priority' || wanted.kind === 'rightOfWay') {
+      const picked = wanted.kind === 'priority' ? wanted.main : wanted.stops;
+      if (new Set(picked).size !== picked.length || !picked.every((d) => arms.includes(d))) {
+        return fail('badArms');
+      }
+    } else if (wanted.kind === 'signal') {
+      const clamp = (s: number) => Math.min(GREEN_MAX, Math.max(GREEN_MIN, s));
+      next = {
+        kind: 'signal',
+        green: [clamp(wanted.green[0]), clamp(wanted.green[1])],
+        since: old?.kind === 'signal' ? old.since : this.time,
+      };
+    }
+    if (!this.exchange(costOf(old), costOf(next))) return fail('noStock');
+    this.controls.set(n, next);
+    return OK;
+  }
+
+  /** Schaltet einen Abschnitt weiter: keine Einbahn, Richtung von l, Gegenrichtung, keine. */
+  cycleOneWay(l: LaneId): Result {
+    if (this.status === 'over') return fail('notNow');
+    const existing = this.oneWays.find((o) => o.lanes.includes(l) || o.lanes.includes(reverse(l)));
+    if (existing) {
+      const back = existing.lanes.map(reverse).reverse();
+      if (!existing.flipped && this.tryNetwork((net) => net.setOneWay(back))) {
+        existing.lanes = back;
+        existing.flipped = true;
+      } else {
+        this.net.clearOneWay(existing.lanes);
+        this.oneWays = this.oneWays.filter((o) => o !== existing);
+        this.inventory.oneWay++;
+        this.traffic.rerouteAll();
+      }
+      return OK;
+    }
+    if (this.inventory.oneWay < 1) return fail('noStock');
+    const taken = new Set(this.oneWays.flatMap((o) => [...o.lanes, ...o.lanes.map(reverse)]));
+    const lanes = this.net.segment(l).filter((x) => !taken.has(x));
+    const back = lanes.map(reverse).reverse();
+    // Geht nur eine Richtung, dann gilt der Wunsch dieser Richtung.
+    const chosen = [lanes, back].find((way) => this.tryNetwork((net) => net.setOneWay(way)));
+    if (!chosen) return fail('unreachable');
+    this.oneWays.push({ lanes: chosen, flipped: chosen === back });
+    this.inventory.oneWay--;
+    return OK;
+  }
+
+  addRoad(a: NodeId, b: NodeId): Result {
+    if (this.status === 'over') return fail('notNow');
+    const connected = [a, b].some((n) => n >= 0 && this.net.isStreet(n));
+    if (!connected || !this.net.canAddStreet(a, b)) return fail('blocked');
+    if (this.inventory.road < 1) return fail('noStock');
+    if (!this.isQuiet(a) || !this.isQuiet(b)) return fail('occupied');
+    if (!this.tryNetwork((net) => net.addStreet(a, b))) return fail('unreachable');
+    this.ownRoads.add(laneBetween(a, b));
+    this.inventory.road--;
+    return OK;
+  }
+
+  removeRoad(a: NodeId, b: NodeId): Result {
+    if (this.status === 'over') return fail('notNow');
+    if (!this.isOwnRoad(a, b)) return fail('notYours');
+    if (!this.isQuiet(a) || !this.isQuiet(b)) return fail('occupied');
+    if (!this.tryNetwork((net) => net.removeStreet(a, b))) return fail('unreachable');
+    const l = laneBetween(a, b);
+    for (const gone of [l, reverse(l)]) this.ownRoads.delete(gone);
+    this.inventory.road++;
+    for (const o of this.oneWays) o.lanes = o.lanes.filter((x) => x !== l && x !== reverse(l));
+    const emptied = this.oneWays.filter((o) => o.lanes.length === 0).length;
+    this.inventory.oneWay += emptied;
+    if (emptied > 0) this.oneWays = this.oneWays.filter((o) => o.lanes.length > 0);
+    this.repairControl(a);
+    this.repairControl(b);
+    return OK;
+  }
+
+  /** Nimmt eine Regel zurück, die nach dem Abbau eines Arms nicht mehr passt. */
+  private repairControl(n: NodeId): void {
+    const c = this.controls.get(n);
+    if (!c) return;
+    const arms = this.net.streetArms(n);
+    if (arms.length >= 3) {
+      if (c.kind === 'rightOfWay') {
+        this.setControl(n, { kind: 'rightOfWay', stops: c.stops.filter((d) => arms.includes(d)) });
+        return;
+      }
+      if (c.kind !== 'priority' || c.main.every((d) => arms.includes(d))) return;
+    }
+    this.give(costOf(c));
+    this.controls.delete(n);
+  }
+
+  /** Ändert das Netz nur, wenn danach alle Gebäude und alle Autos ihr Ziel noch erreichen. */
+  private tryNetwork(change: (net: Network) => void): boolean {
+    const trial = this.net.clone();
+    change(trial);
+    if (!this.allConnected(trial)) return false;
+    change(this.net);
+    this.traffic.rerouteAll();
+    return true;
+  }
+
+  private allConnected(net: Network): boolean {
+    const reach = new Map(this.buildings.map((b) => [b.node, reachableBuildings(net, b.node)]));
+    const linked = this.buildings.every((from) =>
+      this.buildings.every(
+        (to) =>
+          from.kind === to.kind || from.color !== to.color || reach.get(from.node)!.has(to.node),
+      ),
+    );
+    return (
+      linked &&
+      this.traffic.cars.every((c) => {
+        const goal = c.phase === 'toDest' ? c.dest : c.home;
+        return findRoute(net, c.route[this.traffic.replanLeg(c)]!, goal) !== null;
+      })
+    );
+  }
+
+  private give(reward: Reward): void {
+    for (const [item, n] of Object.entries(reward)) this.inventory[item as Item] += n;
+  }
+
+  /** Gibt das Alte zurück und nimmt das Neue. false ohne Änderung, wenn der Vorrat nicht reicht. */
+  private exchange(old: Reward, next: Reward): boolean {
+    const enough = Object.entries(next).every(
+      ([item, n]) => this.inventory[item as Item] + (old[item as Item] ?? 0) >= n,
+    );
+    if (!enough) return false;
+    this.give(old);
+    for (const [item, n] of Object.entries(next)) this.inventory[item as Item] -= n;
+    return true;
+  }
+
+  /** Kein Auto auf den Spuren, die an das Feld grenzen. */
+  private isQuiet(n: NodeId): boolean {
+    return DIRS.every((d) => {
+      const l = laneOf(n, d);
+      if (!this.net.hasLane(l)) return true;
+      return this.traffic.carsOnLane(l).length === 0 && this.traffic.carsOnLane(reverse(l)).length === 0;
+    });
+  }
+
+  // --- Wachstum ---
+
+  private ramp([from, to]: readonly [number, number]): number {
+    return lerp(from, to, (this.time / WEEK_S) / (RAMP_WEEKS - 1));
+  }
+
+  private moveIn(b: Building): void {
+    this.buildings.push(b);
+    if (b.kind === 'house') {
+      this.houses.push({ building: b, free: CARS_PER_HOUSE });
+    } else {
+      const nextPin = this.time + this.ramp(PIN_EVERY) / 2;
+      this.destinations.push({ building: b, pins: 0, overflow: 0, assigned: 0, nextPin });
+    }
+  }
+
+  private growCity(): void {
+    const canTouch = (n: NodeId) => this.isQuiet(n);
+    if (this.time >= this.nextStreet) {
+      const grown = growStreet(this.net, this.growthRng, this.area, canTouch);
+      this.nextStreet = this.time + (grown ? STREET_EVERY : GROWTH_RETRY);
+    }
+    if (this.time >= this.nextBuilding) {
+      const { kind, color } = this.nextWanted();
+      const b = growBuilding(
+        this.net,
+        this.buildings,
+        this.growthRng,
+        this.area,
+        kind,
+        color,
+        canTouch,
+      );
+      if (b) {
+        this.moveIn(b);
+        if (this.wantedColors[0] === color) this.wantedColors.shift();
+      }
+      // Einer neuen Farbe folgen sofort Häuser, sonst staut sich ihr Ziel ohne Schuld des Spielers.
+      const urgent = b?.kind === 'dest';
+      this.nextBuilding =
+        this.time + (b && !urgent ? this.ramp(BUILDING_EVERY) : GROWTH_RETRY);
+    }
+  }
+
+  /** Neue Farben zuerst, dann die Farbe mit den wenigsten Häusern pro Ziel. */
+  private nextWanted(): { kind: Building['kind']; color: Color } {
+    const fresh = this.wantedColors[0];
+    if (fresh) return { kind: 'dest', color: fresh };
+    const count = (list: readonly { building: Building }[], c: Color) =>
+      list.filter((x) => x.building.color === c).length;
+    const ratios = COLORS.filter((c) => count(this.destinations, c) > 0).map((color) => ({
+      color,
+      ratio: count(this.houses, color) / count(this.destinations, color),
+    }));
+    const lowest = ratios.reduce((a, b) => (b.ratio < a.ratio ? b : a));
+    return { kind: lowest.ratio >= HOUSES_PER_DEST ? 'dest' : 'house', color: lowest.color };
+  }
+
+  // --- Fahrten ---
+
+  private createDemand(): void {
+    for (const d of this.destinations) {
+      if (this.time < d.nextPin) continue;
+      d.pins++;
+      d.nextPin = this.time + this.ramp(PIN_EVERY) * (0.8 + 0.4 * this.demandRng.next());
+    }
+  }
+
+  private dispatchCars(): void {
+    if (this.time < this.nextDispatch) return;
+    this.nextDispatch = this.time + DISPATCH_EVERY;
+    for (const d of this.destinations) {
+      if (d.pins <= d.assigned) continue;
+      const ready = this.houses
+        .filter((h) => h.free > 0 && h.building.color === d.building.color)
+        .map((house) => ({ house, route: this.routeBetween(house.building, d.building) }))
+        .sort((a, b) => a.route.length - b.route.length);
+      for (const { house, route } of ready) {
+        if (d.pins <= d.assigned) break;
+        const id = this.nextCar;
+        const { color, node: home } = house.building;
+        const dest = d.building.node;
+        if (!this.traffic.trySpawn({ id, color, home, dest, phase: 'toDest', route })) continue;
+        this.nextCar++;
+        house.free--;
+        d.assigned++;
+      }
+    }
+  }
+
+  private routeBetween(from: Building, to: Building): LaneId[] {
+    const route = findRoute(this.net, driveOut(this.net, from.node), to.node, this.traffic.jamCost);
+    if (!route) throw new Error(`Kein Weg von ${from.node} nach ${to.node}`);
+    return route;
+  }
+
+  private arrive(car: Car): void {
+    if (car.phase === 'toHome') {
+      this.houses.find((h) => h.building.node === car.home)!.free++;
+      return;
+    }
+    const d = this.destinations.find((x) => x.building.node === car.dest)!;
+    d.pins--;
+    d.assigned--;
+    this.score++;
+    this.parked.push({ car, until: this.time + STAY_S });
+  }
+
+  private sendHome(): void {
+    this.parked = this.parked.filter(({ car, until }) => {
+      if (this.time < until || this.traffic.carsOnLane(driveOut(this.net, car.dest)).length > 0) {
+        return true;
+      }
+      const route = findRoute(this.net, driveOut(this.net, car.dest), car.home, this.traffic.jamCost)!;
+      const { id, color, home, dest } = car;
+      return !this.traffic.trySpawn({ id, color, home, dest, phase: 'toHome', route });
+    });
+  }
+
+  private updateOverflow(): void {
+    for (const d of this.destinations) {
+      const rate = d.pins > PIN_LIMIT ? DT / OVERFLOW_S : -DT / RECOVER_S;
+      d.overflow = Math.min(1, Math.max(0, d.overflow + rate));
+      if (d.overflow >= 1 - 1e-9) this.status = 'over';
+    }
+  }
+}

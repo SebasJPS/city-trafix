@@ -172,9 +172,10 @@ export function growBuilding(
     const [spot] = spots.splice(rng.int(0, spots.length - 1), 1);
     const trial = net.clone();
     trial.addDriveway(spot!.node, spot!.street);
-    const linked = kin
-      .filter((b) => b.kind !== kind)
-      .every((b) => canReach(trial, b.node, spot!.node) && canReach(trial, spot!.node, b.node));
+    // Das erste Gebäude der Stadt steht dafür, dass auch neue Farben am Netz hängen.
+    const linked = [...kin.filter((b) => b.kind !== kind), ...buildings.slice(0, 1)].every(
+      (b) => canReach(trial, b.node, spot!.node) && canReach(trial, spot!.node, b.node),
+    );
     if (!linked) continue;
     net.addDriveway(spot!.node, spot!.street);
     return spot!;

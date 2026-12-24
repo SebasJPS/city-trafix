@@ -38,3 +38,42 @@ export const MIN_NEW_STREET = 3;
 export const DEST_SPACING = 6;
 /** Häuser stehen nicht direkt neben ihrem Ziel. */
 export const HOUSE_DEST_SPACING = 4;
+
+// --- Balance ---
+
+export const WEEK_S = 75;
+export const START_INVENTORY = { stop: 4, priority: 2, signal: 1, roundabout: 0, oneWay: 3, road: 0 };
+/** Belohnungspakete, das erste ist in Woche 1 immer dabei. */
+export const REWARDS = [
+  { signal: 2 },
+  { roundabout: 1, road: 3 },
+  { oneWay: 4, stop: 2 },
+  { priority: 3, stop: 2 },
+  { road: 5, oneWay: 2 },
+];
+export const GREEN_MIN = 2;
+export const GREEN_MAX = 12;
+
+/** Abstände in Sekunden, die von Woche 1 bis `RAMP_WEEKS` vom ersten zum zweiten Wert sinken. */
+export const BUILDING_EVERY = [14, 6] as const;
+export const PIN_EVERY = [6, 2.5] as const;
+export const RAMP_WEEKS = 8;
+export const STREET_EVERY = 25;
+export const GROWTH_RETRY = 1;
+/** Ab so vielen Häusern pro Ziel bekommt eine Farbe ein weiteres Ziel. */
+export const HOUSES_PER_DEST = 4;
+
+/** Baufläche in Woche 1, sie erreicht in Woche `AREA_WEEKS` das ganze Raster. */
+export const START_AREA = { x0: 8, y0: 5, x1: 23, y1: 14 };
+export const AREA_WEEKS = 6;
+
+export const CARS_PER_HOUSE = 2;
+/** Aufenthalt am Ziel in Sekunden. */
+export const STAY_S = 1;
+/** Mehr Fahrtwünsche als hier lassen den Überlauf steigen. */
+export const PIN_LIMIT = 6;
+export const OVERFLOW_S = 30;
+/** So lange dauert es, bis ein voller Überlauf wieder leer ist. */
+export const RECOVER_S = 60;
+/** So oft werden freie Autos gesucht. */
+export const DISPATCH_EVERY = 0.2;
