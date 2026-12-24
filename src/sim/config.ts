@@ -25,3 +25,16 @@ export const APPROACH_POS = 0.35;
 export const REROUTE_AFTER = 12;
 /** Zusatzkosten der Wegsuche pro Auto auf einer Spur. */
 export const JAM_COST = 0.5;
+
+/** Startring in der Mitte, Eckfelder einschliesslich. */
+export const START_RING = { x0: 13, y0: 8, x1: 18, y1: 11 };
+export const STREET_ATTEMPTS = 60;
+/** Kleinster Abstand zweier Kreuzungen in Feldern. */
+export const JUNCTION_SPACING = 2;
+/** Längste gerade Verbindung zwischen zwei Strassen. */
+export const MAX_STREET_RUN = 10;
+/** Kürzere neue Strassen gäben zu enge Häuserblöcke. */
+export const MIN_NEW_STREET = 3;
+export const DEST_SPACING = 6;
+/** Häuser stehen nicht direkt neben ihrem Ziel. */
+export const HOUSE_DEST_SPACING = 4;
