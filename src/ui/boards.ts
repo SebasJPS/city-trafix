@@ -6,6 +6,8 @@ export interface Loaded {
   online: Entry[] | null;
   /** Liste dieses Geräts */
   local: Entry[];
+  /** Gesetzt, wenn es hier gar keine gemeinsame Liste gibt */
+  localOnly?: true;
 }
 
 export type Entered =
@@ -25,10 +27,12 @@ export class Boards {
 
   constructor(
     private readonly here: Leaderboard,
-    private readonly shared: OnlineLeaderboard,
+    /** null ohne Server für die gemeinsame Liste */
+    private readonly shared: OnlineLeaderboard | null,
   ) {}
 
   async load(): Promise<Loaded> {
+    if (!this.shared) return { online: null, local: await this.here.list(), localOnly: true };
     const [online, local] = await Promise.all([this.shared.list(), this.here.list()]);
     this.online = online;
     return { online, local };
@@ -36,8 +40,8 @@ export class Boards {
 
   /** Trägt lokal ein und, wenn es für die gemeinsame Liste reicht, auch dort. */
   async enter(name: string, score: number, week: number): Promise<Entered> {
-    let note = this.online ? '' : NOTE.offline;
-    if (this.online && rankOf(this.online, score) !== null) {
+    let note = this.online || !this.shared ? '' : NOTE.offline;
+    if (this.shared && this.online && rankOf(this.online, score) !== null) {
       const sent = await this.shared.add(name, score, week);
       if (sent.ok) {
         await this.enterHere(name, score, week);

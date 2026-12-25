@@ -111,3 +111,11 @@ describe('Eintragen', () => {
     expect(await boards.enter('Mia', 40, 3)).toMatchObject({ ok: true, entries: after, rank: null });
   });
 });
+
+describe('Ohne gemeinsame Liste, etwa auf GitHub Pages', () => {
+  test('nur die eigene Liste, der Eintrag kommt ohne Hinweis auf eine Verbindung aus', async () => {
+    const boards = new Boards(new LocalLeaderboard('normal'), null);
+    expect(await boards.load()).toEqual({ online: null, local: [], localOnly: true });
+    expect(await boards.enter('Mia', 40, 3)).toMatchObject({ ok: true, rank: 1, entries: [{ name: 'Mia' }], note: '' });
+  });
+});

@@ -330,6 +330,13 @@ describe('Bestenliste', () => {
     expect(root.textContent).toContain('Keine Verbindung');
   });
 
+  test('gibt es gar keine gemeinsame Liste, fehlt auch der Hinweis', async () => {
+    await show({ ...offline([entry('Mia', 9)]), localOnly: true });
+    expect(rows()).toHaveLength(1);
+    expect(root.querySelector<HTMLElement>('[data-scope]')!.hidden).toBe(true);
+    expect(root.textContent).not.toContain('Verbindung');
+  });
+
   test('leere Liste erklärt sich', async () => {
     await show(offline());
     expect(root.querySelector('.board')).toBeNull();

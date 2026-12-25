@@ -170,7 +170,7 @@ export function showBoard(
     onClose,
   );
   let shown = level;
-  let scope: keyof Loaded = 'online';
+  let scope: 'online' | 'local' = 'online';
   const show = async () => {
     for (const el of dialog.querySelectorAll<HTMLElement>('[data-tab]')) {
       el.setAttribute('aria-pressed', String(el.dataset.tab === shown || el.dataset.tab === scope));
@@ -180,7 +180,7 @@ export function showBoard(
     if (wanted !== shown) return; // inzwischen umgeschaltet
     dialog.querySelector<HTMLElement>('[data-scope]')!.hidden = loaded.online === null;
     dialog.querySelector('[data-board]')!.innerHTML =
-      (boardTable(loaded[scope] ?? loaded.local) || EMPTY_NOTE) + (loaded.online ? '' : OFFLINE_NOTE);
+      (boardTable(loaded[scope] ?? loaded.local) || EMPTY_NOTE) + (loaded.online || loaded.localOnly ? '' : OFFLINE_NOTE);
   };
   dialog.addEventListener('click', (e) => {
     const id = (e.target as Element).closest<HTMLElement>('[data-tab]')?.dataset.tab;

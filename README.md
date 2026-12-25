@@ -4,6 +4,10 @@
 
 Ein Verkehrsspiel für den Browser im Stil von Mini Motorways. Die Stadt wächst von selbst, du regelst den Verkehr. Das Spiel endet, wenn an einem Ziel zu viele Fahrten zu lange warten.
 
+**[Jetzt spielen](https://sebasjps.github.io/city-trafix/)**
+
+[![Eine Stadt in der Rushhour mit Ampeln, Hauptstrassen und einem Unfall](site/stadt.png)](https://sebasjps.github.io/city-trafix/)
+
 ## Bedienung
 
 | Aktion | Wirkung |
@@ -34,16 +38,18 @@ npm run dev      # Entwicklungsserver
 npm test         # alle Tests, rund 2 Minuten (viele simulierte Partien)
 npm run build    # statische Website in dist/
 npm run preview  # dist/ lokal ansehen
+npm run build:pages  # Startseite und Spiel für GitHub Pages in dist-pages/
 ```
 
 - `src/sim`: Spiellogik ohne Browserzugriff. Alle Balancewerte stehen in `src/sim/config.ts`.
 - `src/render`: Darstellung auf dem Canvas.
 - `src/ui`: Bedienung und Texte.
+- `site`: Startseite auf GitHub Pages. Ein Push auf `main` testet und veröffentlicht sie zusammen mit dem Spiel.
 - Mit `?stress=200` spult der Entwicklungsserver vor, bis 200 Autos fahren.
 
 ## Online-Bestenliste
 
-Das Spiel ist eine statische Website, nur die gemeinsame Bestenliste braucht PHP (ab 7.4) und MySQL oder MariaDB. Ohne Server zeigt das Spiel die Liste dieses Geräts.
+Das Spiel ist eine statische Website, nur die gemeinsame Bestenliste braucht PHP (ab 7.4) und MySQL oder MariaDB. Ohne Server zeigt das Spiel die Liste dieses Geräts, so auch auf GitHub Pages.
 
 1. `npm run build` und den Inhalt von `dist/` auf den Webspace laden.
 2. Dort im Ordner `api` die Datei `config.example.php` als `config.php` kopieren und die Zugangsdaten der Datenbank eintragen. Sie gehört nur auf den Server, nicht ins Repository.
@@ -58,3 +64,7 @@ TRAFIX_API=http://127.0.0.1:8080/api/leaderboard.php npx vitest run tests/server
 ```
 
 Entwurf und Umsetzungsplan liegen in `docs/superpowers`.
+
+## Lizenz
+
+[PolyForm Noncommercial 1.0.0](LICENSE.md): Du darfst das Spiel nutzen, weiterentwickeln und weitergeben, aber nicht verkaufen oder anders kommerziell verwenden.

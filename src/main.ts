@@ -27,7 +27,10 @@ let seed = newSeed();
 /** Hinter der Stufenwahl ist schon die Stadt zu sehen, in der es dann losgeht. */
 let game = new Game(seed);
 let hints = new Hints();
-const boardsOf = (level: Level) => new Boards(new LocalLeaderboard(level), new OnlineLeaderboard(level));
+/** GitHub Pages führt kein PHP aus, dort gibt es keine gemeinsame Liste. */
+const hasServer = import.meta.env.MODE !== 'pages';
+const boardsOf = (level: Level) =>
+  new Boards(new LocalLeaderboard(level), hasServer ? new OnlineLeaderboard(level) : null);
 const boards: Record<Level, Boards> = { normal: boardsOf('normal'), rushhour: boardsOf('rushhour') };
 let best = loadHighscore();
 let speed: 1 | 3 = 1;

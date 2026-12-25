@@ -2,10 +2,12 @@
   "name": "city-trafix",
   "version": "0.1.0",
   "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:pages": "tsc --noEmit && vite build --mode pages && cp -R site/. assets/icon.svg dist-pages/",
     "preview": "vite preview",
     "test": "vitest run"
   },
