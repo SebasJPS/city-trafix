@@ -9,7 +9,7 @@ Das Spiel ist öffentlich spielbar, der Code einsehbar, und wer mag, kann spende
 ## Entscheide
 
 - **Website auf GitHub Pages:** Startseite mit Bild, kurzer Erklärung und «Jetzt spielen», das Spiel liegt unter `spielen/`. Ein Push auf `main` veröffentlicht sie, wenn die Tests grün sind.
-- **Spenden über GitHub Sponsors:** Knopf im Repository und Link auf der Startseite, im Spiel selbst keiner. Der Link auf der Startseite kommt erst, wenn das Sponsors-Profil freigegeben ist, vorher führte er ins Leere.
+- **Spenden über Buy Me a Coffee:** Knopf im Repository und Link auf der Startseite, im Spiel selbst keiner. Der Link kommt ohne fremdes Skript aus. GitHub Sponsors war zuerst vorgesehen, braucht aber eine Freigabe.
 - **Lizenz PolyForm Noncommercial 1.0.0:** Nutzen, weiterentwickeln und weitergeben ist erlaubt, verkaufen nicht.
 - **Historie:** Das öffentliche Repository beginnt mit derselben Historie, aber ohne geschäftliche E-Mail-Adresse.
 

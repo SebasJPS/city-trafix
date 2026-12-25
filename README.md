@@ -65,6 +65,10 @@ TRAFIX_API=http://127.0.0.1:8080/api/leaderboard.php npx vitest run tests/server
 
 Entwurf und Umsetzungsplan liegen in `docs/superpowers`.
 
+## Unterstützen
+
+City Trafix ist ein Freizeitprojekt. Wenn es dir gefällt, [spendier mir einen Kaffee](https://buymeacoffee.com/sebasbe).
+
 ## Lizenz
 
 [PolyForm Noncommercial 1.0.0](LICENSE.md): Du darfst das Spiel nutzen, weiterentwickeln und weitergeben, aber nicht verkaufen oder anders kommerziell verwenden.

@@ -102,8 +102,44 @@ h2 {
 }
 
 .end {
-  margin: 0 0 56px;
+  margin: 0 0 40px;
   font-weight: 700;
+}
+
+.coffee {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 32px;
+  margin: 0 0 40px;
+  padding: 24px 28px;
+  border-radius: 24px;
+  background: #fffdf8;
+  box-shadow: 0 3px 0 #d8cdb8;
+}
+
+.coffee p {
+  flex: 1 1 280px;
+  max-width: 34em;
+  margin: 0;
+}
+
+.coffee a {
+  padding: 12px 24px;
+  border-radius: 16px;
+  background: #f0b429;
+  color: #33302b;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.coffee a:hover {
+  background: #e9a820;
+}
+
+.coffee a:focus-visible {
+  border-radius: 16px;
 }
 
 footer {
