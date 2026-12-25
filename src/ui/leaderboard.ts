@@ -1,5 +1,7 @@
 import type { Level } from '../sim/types';
 import { loadHighscore } from './highscore';
+import { t } from './i18n';
+import { read, write } from './storage';
 
 export interface Entry {
   name: string;
@@ -45,7 +47,7 @@ export class LocalLeaderboard implements Leaderboard {
     this.key = `${BOARD_KEY}.${level}`;
     if (read(this.key) !== null) return;
     const score = loadHighscore(level);
-    const entries: Entry[] = score > 0 ? [{ name: 'Bisher', score, week: null, at: null }] : [];
+    const entries: Entry[] = score > 0 ? [{ name: t().board.earlier, score, week: null, at: null }] : [];
     write(this.key, JSON.stringify(entries));
   }
 
@@ -88,20 +90,4 @@ function isEntry(x: unknown): x is Entry {
     count(e.week) &&
     count(e.at)
   );
-}
-
-export function read(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-export function write(key: string, value: string): void {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    // Privater Modus oder gesperrter Speicher: das Spiel läuft ohne Liste weiter.
-  }
 }

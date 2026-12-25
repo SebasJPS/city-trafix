@@ -1,7 +1,5 @@
 import type { Game } from '../sim/game';
-
-const FIRST_WARNING = 'Warnzeichen: hier kracht es bald. Eine feste Regel oder eine Streife hilft.';
-const FIRST_ACCIDENT = 'Unfall! Tippe auf die Kreuzung und schick eine Streife, sie räumt schneller.';
+import { t } from './i18n';
 
 /** Erklärt Neues beim ersten Auftreten, einmal pro Partie. */
 export class Hints {
@@ -12,11 +10,11 @@ export class Hints {
     const { accidents } = game;
     if (!this.warned && accidents.hasWarning) {
       this.warned = true;
-      return FIRST_WARNING;
+      return t().hint.warning;
     }
     if (!this.crashed && accidents.active.size > 0) {
       this.crashed = true;
-      return FIRST_ACCIDENT;
+      return t().hint.accident;
     }
     return null;
   }

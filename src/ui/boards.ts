@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { type Entry, type Leaderboard, rankOf } from './leaderboard';
 import type { OnlineLeaderboard } from './online';
 
@@ -14,12 +15,6 @@ export type Entered =
   | { ok: false; message: string }
   /** `rank`: Platz des neuen Eintrags in `entries` */
   | { ok: true; entries: Entry[]; rank: number | null; note: string };
-
-const NAME_TAKEN = 'Der Name ist schon vergeben. Wähle einen anderen.';
-const NOTE = {
-  offline: 'Keine Verbindung: Der Eintrag steht nur auf diesem Gerät.',
-  refused: 'Der Server hat den Eintrag nicht angenommen. Er steht nur auf diesem Gerät.',
-};
 
 /** Lokale und gemeinsame Bestenliste einer Stufe. */
 export class Boards {
@@ -40,15 +35,15 @@ export class Boards {
 
   /** Trägt lokal ein und, wenn es für die gemeinsame Liste reicht, auch dort. */
   async enter(name: string, score: number, week: number): Promise<Entered> {
-    let note = this.online || !this.shared ? '' : NOTE.offline;
+    let note = this.online || !this.shared ? '' : t().board.savedOffline;
     if (this.shared && this.online && rankOf(this.online, score) !== null) {
       const sent = await this.shared.add(name, score, week);
       if (sent.ok) {
         await this.enterHere(name, score, week);
         return { ok: true, entries: sent.entries, rank: sent.rank, note };
       }
-      if (sent.reason === 'nameTaken') return { ok: false, message: NAME_TAKEN };
-      note = NOTE[sent.reason];
+      if (sent.reason === 'nameTaken') return { ok: false, message: t().board.nameTaken };
+      note = sent.reason === 'refused' ? t().board.refused : t().board.savedOffline;
     }
     return { ok: true, ...(await this.enterHere(name, score, week)), note };
   }

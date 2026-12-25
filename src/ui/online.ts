@@ -1,5 +1,6 @@
 import type { Level } from '../sim/types';
-import { type Entry, parseEntries, read, write } from './leaderboard';
+import { type Entry, parseEntries } from './leaderboard';
+import { read, write } from './storage';
 
 export type Sent =
   | { ok: true; entries: Entry[]; rank: number | null }

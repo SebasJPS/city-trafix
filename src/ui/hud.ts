@@ -1,7 +1,7 @@
 import type { Game } from '../sim/game';
 import type { Item } from '../sim/rewards';
+import { t } from './i18n';
 import { FAST_ICON, ITEM_ICON, OVERVIEW_ICON, PAUSE_ICON, PLAY_ICON, TROPHY_ICON } from './icons';
-import { ITEM_NAME } from './messages';
 
 /** Werkzeuge, die das Tippen auf die Karte umschalten */
 export type Tool = 'road' | 'widen';
@@ -25,10 +25,10 @@ export interface HudHandlers {
 const STOCK: readonly Item[] = ['stop', 'priority', 'signal', 'roundabout', 'oneWay', 'patrol'];
 
 const stockItem = (item: Item) =>
-  `<span class="stock" title="${ITEM_NAME[item][1]}">${ITEM_ICON[item]}<b data-stock="${item}"></b><span class="sr">${ITEM_NAME[item][1]}</span></span>`;
+  `<span class="stock" title="${t().item[item][1]}">${ITEM_ICON[item]}<b data-stock="${item}"></b><span class="sr">${t().item[item][1]}</span></span>`;
 
-const toolButton = (tool: Tool, label: string) =>
-  `<button class="tool" data-action="${tool}" aria-pressed="false" title="${label}">${ITEM_ICON[tool]}<b data-stock="${tool}"></b><span class="sr">${label}</span></button>`;
+const toolButton = (tool: Tool) =>
+  `<button class="tool" data-action="${tool}" aria-pressed="false" title="${t().tool[tool]}">${ITEM_ICON[tool]}<b data-stock="${tool}"></b><span class="sr">${t().tool[tool]}</span></button>`;
 
 /** Leisten oben und unten. Schreibt nur ins Dokument, wenn sich etwas geändert hat. */
 export class Hud {
@@ -38,11 +38,12 @@ export class Hud {
   private last = '';
 
   constructor(root: HTMLElement, on: HudHandlers) {
+    const text = t().hud;
     this.top.className = 'hud hud-top';
     this.top.innerHTML = `
-      <div class="figure"><span>Fahrten</span><b data-hud="score">0</b></div>
-      <div class="week"><span data-hud="week">Woche 1</span><div class="bar"><i data-hud="progress"></i></div></div>
-      <button class="figure right" data-action="board" title="Bestenliste">${TROPHY_ICON}<span>Bestwert</span><b data-hud="best">0</b></button>`;
+      <div class="figure"><span>${text.score}</span><b data-hud="score">0</b></div>
+      <div class="week"><span data-hud="week"></span><div class="bar"><i data-hud="progress"></i></div></div>
+      <button class="figure right" data-action="board" title="${t().board.title}">${TROPHY_ICON}<span>${text.best}</span><b data-hud="best">0</b></button>`;
     const board = this.top.querySelector<HTMLButtonElement>('[data-action="board"]')!;
     board.addEventListener('click', () => {
       board.blur();
@@ -51,18 +52,18 @@ export class Hud {
     this.bottom.className = 'hud hud-bottom';
     this.bottom.innerHTML = `
       <div class="stocks">${STOCK.map(stockItem).join('')}</div>
-      ${toolButton('road', 'Strassen bauen')}
-      ${toolButton('widen', 'Strasse verbreitern')}
-      <div class="speeds" role="group" aria-label="Tempo">
-        <button data-action="pause" aria-pressed="false" title="Pause (Leertaste)">${PAUSE_ICON}<span class="sr">Pause</span></button>
-        <button data-action="normal" aria-pressed="false" title="Normal (1)">${PLAY_ICON}<span class="sr">Normal</span></button>
-        <button data-action="fast" aria-pressed="false" title="Schnell (2)">${FAST_ICON}<span class="sr">Schnell</span></button>
+      ${toolButton('road')}
+      ${toolButton('widen')}
+      <div class="speeds" role="group" aria-label="${text.speed}">
+        <button data-action="pause" aria-pressed="false" title="${text.pause} (${text.pauseKey})">${PAUSE_ICON}<span class="sr">${text.pause}</span></button>
+        <button data-action="normal" aria-pressed="false" title="${text.normal} (1)">${PLAY_ICON}<span class="sr">${text.normal}</span></button>
+        <button data-action="fast" aria-pressed="false" title="${text.fast} (2)">${FAST_ICON}<span class="sr">${text.fast}</span></button>
       </div>`;
     this.overview.className = 'overview';
     this.overview.dataset.action = 'overview';
-    this.overview.title = 'Ganze Stadt (0)';
+    this.overview.title = `${text.overview} (0)`;
     this.overview.hidden = true;
-    this.overview.innerHTML = `${OVERVIEW_ICON}<span>Ganze Stadt</span>`;
+    this.overview.innerHTML = `${OVERVIEW_ICON}<span>${text.overview}</span>`;
     this.overview.addEventListener('click', () => {
       this.overview.blur();
       on.overview();
@@ -87,8 +88,7 @@ export class Hud {
     this.last = key;
     this.set(this.top, 'score', String(game.score));
     this.set(this.top, 'best', String(Math.max(state.best, game.score)));
-    const rush = game.level === 'rushhour' ? 'Rushhour, ' : '';
-    this.set(this.top, 'week', `${rush}Woche ${game.week}`);
+    this.set(this.top, 'week', t().hud.week(game.week, game.level));
     this.top.querySelector<HTMLElement>('[data-hud="progress"]')!.style.width = `${progress}%`;
     for (const item of [...STOCK, 'road', 'widen'] as const) {
       const b = this.bottom.querySelector<HTMLElement>(`[data-stock="${item}"]`)!;

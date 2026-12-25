@@ -24,11 +24,22 @@ header {
   padding: 40px 0 36px;
 }
 
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 40px;
+}
+
+.top a {
+  padding: 8px 0;
+}
+
 .name {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin: 0 0 40px;
+  margin: 0;
   font-weight: 700;
 }
 
@@ -165,7 +176,7 @@ footer p {
     padding-top: 24px;
   }
 
-  .name {
+  .top {
     margin-bottom: 28px;
   }
 

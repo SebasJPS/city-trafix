@@ -9,8 +9,9 @@ import { showBoard, showGameOver, showReward, showStart } from '../src/ui/dialog
 import { Hud } from '../src/ui/hud';
 import type { Entered, Loaded } from '../src/ui/boards';
 import type { Entry } from '../src/ui/leaderboard';
+import { t } from '../src/ui/i18n';
 import { JunctionPanel } from '../src/ui/junctionPanel';
-import { hideToast, REASON_TEXT, showToast } from '../src/ui/messages';
+import { hideToast, showToast } from '../src/ui/messages';
 import { street } from './helpers/nets';
 import { grownUntil, playCalm } from './helpers/play';
 
@@ -349,9 +350,9 @@ test('Ablehnung zeigt Text für jeden Grund', () => {
     'noStock', 'notJunction', 'badArms', 'unreachable', 'blocked', 'occupied', 'notYours', 'notNow', 'noPatrol', 'alreadyThere', 'selfRegulated',
   ];
   for (const r of reasons) {
-    showToast(root, REASON_TEXT[r]);
-    expect(root.querySelector('.toast')!.textContent).toBe(REASON_TEXT[r]);
-    expect(REASON_TEXT[r].length).toBeGreaterThan(10);
+    showToast(root, t().reason[r]);
+    expect(root.querySelector('.toast')!.textContent).toBe(t().reason[r]);
+    expect(t().reason[r].length).toBeGreaterThan(10);
   }
   expect(root.querySelectorAll('.toast')).toHaveLength(1);
   hideToast(root);

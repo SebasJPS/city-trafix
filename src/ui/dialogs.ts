@@ -1,9 +1,9 @@
 import type { Item, Reward } from '../sim/rewards';
 import type { Level } from '../sim/types';
 import type { Entered, Loaded } from './boards';
+import { lang, t } from './i18n';
 import { ITEM_ICON } from './icons';
 import { cleanName, type Entry, NAME_MAX, rankOf } from './leaderboard';
-import { ITEM_NAME, LEVEL_NAME } from './messages';
 
 /** Zeigt einen Dialog, der sich nach der ersten Auswahl schliesst. Formulare und Reiter schliessen ihn nicht. */
 function showDialog(
@@ -30,32 +30,30 @@ function showDialog(
   return el;
 }
 
-const LEVEL_TEXT: Record<Level, string> = {
-  normal: 'Regle den wachsenden Verkehr.',
-  rushhour: 'Dazu kracht es an Kreuzungen ohne klare Regel.',
-};
-
 export function showStart(root: HTMLElement, onStart: (level: Level) => void): void {
+  const text = t();
+  const other = lang() === 'de' ? { id: 'en', name: 'English' } : { id: 'de', name: 'Deutsch' };
   const levels = (['normal', 'rushhour'] as const)
-    .map((l) => `<button class="card level" data-level="${l}"><b>${LEVEL_NAME[l]}</b><span>${LEVEL_TEXT[l]}</span></button>`)
+    .map((l) => `<button class="card level" data-level="${l}"><b>${text.level[l]}</b><span>${text.levelText[l]}</span></button>`)
     .join('');
   showDialog(
     root,
     `<h1>City Trafix</h1>
-    <p>Die Stadt wächst von selbst. Du sorgst dafür, dass sie nicht im Stau erstickt.</p>
+    <p>${text.start.intro}</p>
     <ul class="tips">
-      <li>${ITEM_ICON.signal}<span><b>Tippe auf eine Kreuzung</b> und wähle Stopp, Vorfahrt, Ampel oder Kreisel.</span></li>
-      <li>${ITEM_ICON.oneWay}<span><b>Tippe auf eine Strasse</b>, um sie zur Einbahn zu machen. Nochmals tippen dreht sie um.</span></li>
-      <li>${ITEM_ICON.stop}<span><b>Behalte die Ziele im Blick.</b> Warten zu viele Fahrten zu lange, ist das Spiel vorbei.</span></li>
-      <li>${ITEM_ICON.patrol}<span><b>Schick deine Streife</b> an eine Kreuzung. Sie winkt eine Weile die längste Kolonne durch.</span></li>
+      <li>${ITEM_ICON.signal}<span>${text.start.junction}</span></li>
+      <li>${ITEM_ICON.oneWay}<span>${text.start.street}</span></li>
+      <li>${ITEM_ICON.stop}<span>${text.start.goals}</span></li>
+      <li>${ITEM_ICON.patrol}<span>${text.start.patrol}</span></li>
     </ul>
-    <div class="cards">${levels}</div>`,
+    <div class="cards">${levels}</div>
+    <a class="lang" href="?lang=${other.id}" lang="${other.id}" hreflang="${other.id}">${other.name}</a>`,
     (button) => onStart(button.dataset.level as Level),
   );
 }
 
 const rewardLine = ([item, n]: [string, number]) =>
-  `<span class="gain">${ITEM_ICON[item as Item]}<span>${n} ${ITEM_NAME[item as Item][n === 1 ? 0 : 1]}</span></span>`;
+  `<span class="gain">${ITEM_ICON[item as Item]}<span>${n} ${t().item[item as Item][n === 1 ? 0 : 1]}</span></span>`;
 
 export function showReward(
   root: HTMLElement,
@@ -68,7 +66,7 @@ export function showReward(
     .join('');
   showDialog(
     root,
-    `<h2>Woche ${week} geschafft</h2><p>Was brauchst du als Nächstes?</p><div class="cards">${cards}</div>`,
+    `<h2>${t().reward.title(week)}</h2><p>${t().reward.question}</p><div class="cards">${cards}</div>`,
     (button) => onPick(button.dataset.reward === '1' ? 1 : 0),
   );
 }
@@ -88,23 +86,22 @@ export interface GameOverBoard {
   enter(name: string): Promise<Entered>;
 }
 
-const LOADING = '<p>Bestenliste wird geladen …</p>';
-
 export function showGameOver(
   root: HTMLElement,
   result: GameResult,
   board: GameOverBoard,
   on: { again(): void; change(): void },
 ): void {
+  const text = t().over;
   const dialog = showDialog(
     root,
-    `<h2>Verkehrskollaps</h2>
-    <p>An einem Ziel haben zu viele Fahrten zu lange gewartet. Du bist bis Woche ${result.week} gekommen.</p>
-    <p class="final"><b>${result.score}</b> Fahrten</p>
-    <p>${result.isRecord ? 'Neuer Bestwert!' : `Bestwert: ${result.best}`}</p>
-    <div data-board>${LOADING}</div>
-    <button class="primary" data-action="again">Nochmals spielen</button>
-    <button class="secondary" data-action="change">Stufe wechseln</button>`,
+    `<h2>${text.title}</h2>
+    <p>${text.text(result.week)}</p>
+    <p class="final"><b>${result.score}</b> ${text.trips}</p>
+    <p>${result.isRecord ? text.record : text.best(result.best)}</p>
+    <div data-board><p>${t().board.loading}</p></div>
+    <button class="primary" data-action="again">${text.again}</button>
+    <button class="secondary" data-action="change">${text.change}</button>`,
     (button) => (button.dataset.action === 'change' ? on.change() : on.again()),
   );
   const place = dialog.querySelector<HTMLElement>('[data-board]')!;
@@ -120,13 +117,14 @@ function offerEntry(place: HTMLElement, { online, local }: Loaded, score: number
     place.innerHTML = boardTable(online ?? local);
     return;
   }
-  const where = everywhere !== null ? ' von allen' : online ? ' auf diesem Gerät' : '';
+  const text = t().over;
+  const where = everywhere !== null ? 'all' : online ? 'here' : null;
   place.innerHTML = `<form class="enter">
-      <label for="player">Platz ${rank}${where}! Wie heisst du?</label>
+      <label for="player">${text.rank(rank, where)}</label>
       <input id="player" name="name" maxlength="${NAME_MAX}" autocomplete="nickname" enterkeyhint="done" />
-      <button type="submit">Eintragen</button>
+      <button type="submit">${text.enter}</button>
       <p role="alert"></p>
-      ${everywhere !== null ? '<p>Name, Fahrten, Woche und Datum sind für alle sichtbar.</p>' : ''}
+      ${everywhere !== null ? `<p>${text.public}</p>` : ''}
     </form>`;
   const form = place.querySelector('form')!;
   const input = form.querySelector('input')!;
@@ -149,9 +147,6 @@ function offerEntry(place: HTMLElement, { online, local }: Loaded, score: number
   });
 }
 
-const OFFLINE_NOTE = '<p class="note">Keine Verbindung zur gemeinsamen Liste. Hier stehen die Partien auf diesem Gerät.</p>';
-const EMPTY_NOTE = '<p>Noch keine Einträge. Spiel eine Partie zu Ende, um hier zu stehen.</p>';
-
 /** Bestenlisten beider Stufen, `level` ist zuerst zu sehen. */
 export function showBoard(
   root: HTMLElement,
@@ -159,14 +154,15 @@ export function showBoard(
   level: Level,
   onClose: () => void,
 ): void {
+  const text = t().board;
   const tab = (id: string, label: string) => `<button data-tab="${id}">${label}</button>`;
   const dialog = showDialog(
     root,
-    `<h2>Bestenliste</h2>
-    <div class="tabs" role="group" aria-label="Stufe">${tab('normal', LEVEL_NAME.normal)}${tab('rushhour', LEVEL_NAME.rushhour)}</div>
-    <div class="tabs small" role="group" aria-label="Wessen Partien" data-scope hidden>${tab('online', 'Alle')}${tab('local', 'Dieses Gerät')}</div>
-    <div data-board>${LOADING}</div>
-    <button class="primary" data-action="close">Schliessen</button>`,
+    `<h2>${text.title}</h2>
+    <div class="tabs" role="group" aria-label="${text.level}">${tab('normal', t().level.normal)}${tab('rushhour', t().level.rushhour)}</div>
+    <div class="tabs small" role="group" aria-label="${text.whose}" data-scope hidden>${tab('online', text.all)}${tab('local', text.here)}</div>
+    <div data-board><p>${t().board.loading}</p></div>
+    <button class="primary" data-action="close">${t().close}</button>`,
     onClose,
   );
   let shown = level;
@@ -180,7 +176,7 @@ export function showBoard(
     if (wanted !== shown) return; // inzwischen umgeschaltet
     dialog.querySelector<HTMLElement>('[data-scope]')!.hidden = loaded.online === null;
     dialog.querySelector('[data-board]')!.innerHTML =
-      (boardTable(loaded[scope] ?? loaded.local) || EMPTY_NOTE) + (loaded.online || loaded.localOnly ? '' : OFFLINE_NOTE);
+      (boardTable(loaded[scope] ?? loaded.local) || `<p>${text.empty}</p>`) + (loaded.online || loaded.localOnly ? '' : `<p class="note">${text.offline}</p>`);
   };
   dialog.addEventListener('click', (e) => {
     const id = (e.target as Element).closest<HTMLElement>('[data-tab]')?.dataset.tab;
@@ -192,20 +188,20 @@ export function showBoard(
   void show();
 }
 
-const DATE = new Intl.DateTimeFormat('de-CH', { day: '2-digit', month: '2-digit', year: '2-digit' });
-
 const escape = (text: string) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** Tabelle mit hervorgehobenem Platz `own`, leer ohne Einträge. */
 function boardTable(entries: readonly Entry[], own: number | null = null): string {
   if (entries.length === 0) return '';
+  const date = new Intl.DateTimeFormat(t().locale, { day: '2-digit', month: '2-digit', year: '2-digit' });
+  const [rank, ...columns] = t().board.columns;
   const row = (e: Entry, i: number) =>
     `<tr${i + 1 === own ? ' class="own"' : ''}>
       <td>${i + 1}</td> <td>${escape(e.name)}</td> <td>${e.score}</td> <td>${e.week ?? '–'}</td>
-      <td>${e.at === null ? '–' : DATE.format(e.at)}</td>
+      <td>${e.at === null ? '–' : date.format(e.at)}</td>
     </tr>`;
   return `<table class="board">
-    <thead><tr><th><span class="sr">Rang</span></th><th>Name</th><th>Fahrten</th><th>Woche</th><th>Datum</th></tr></thead>
+    <thead><tr><th><span class="sr">${rank}</span></th>${columns.map((c) => `<th>${c}</th>`).join('')}</tr></thead>
     <tbody>${entries.map(row).join('')}</tbody>
   </table>`;
 }

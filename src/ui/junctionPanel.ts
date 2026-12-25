@@ -5,20 +5,18 @@ import { mainArms } from '../sim/junctions';
 import type { Network } from '../sim/network';
 import type { Item } from '../sim/rewards';
 import type { Control, Dir, NodeId, SelectableControl } from '../sim/types';
+import { type OptionId, t } from './i18n';
 import { CLOSE_ICON, ITEM_ICON, RIGHT_ICON } from './icons';
-import { REASON_TEXT, showToast } from './messages';
+import { showToast } from './messages';
 
-type OptionId = 'plain' | 'stop' | 'priority' | 'signal' | 'roundabout';
-
-const OPTIONS: readonly { id: OptionId; label: string; item: Item | null; hint: string }[] = [
-  { id: 'plain', label: 'Rechts vor links', item: null, hint: 'Gratis, stockt aber bei viel Verkehr.' },
-  { id: 'stop', label: 'Stopp', item: 'stop', hint: 'Tippe auf die Arme, die anhalten sollen.' },
-  { id: 'priority', label: 'Vorfahrt', item: 'priority', hint: 'Tippe auf einen Arm, um ihm Vorfahrt zu geben.' },
-  { id: 'signal', label: 'Ampel', item: 'signal', hint: 'Mehr Grün für die Richtung mit mehr Verkehr. Leeres Grün endet früher.' },
-  { id: 'roundabout', label: 'Kreisel', item: 'roundabout', hint: 'Gut, wenn aus allen Richtungen ähnlich viel kommt.' },
+const OPTIONS: readonly { id: OptionId; item: Item | null }[] = [
+  { id: 'plain', item: null },
+  { id: 'stop', item: 'stop' },
+  { id: 'priority', item: 'priority' },
+  { id: 'signal', item: 'signal' },
+  { id: 'roundabout', item: 'roundabout' },
 ];
 
-const ARM_NAME = ['Norden', 'Osten', 'Süden', 'Westen'] as const;
 const ARM_ROTATION = [0, 90, 180, 270] as const;
 
 function optionOf(c: Control): OptionId {
@@ -62,7 +60,7 @@ export class JunctionPanel {
     this.node = node;
     const el = document.createElement('section');
     el.className = 'panel';
-    el.setAttribute('aria-label', 'Regel für diese Kreuzung');
+    el.setAttribute('aria-label', t().panel.label);
     el.addEventListener('click', (e) => this.onClick(e));
     el.addEventListener('keydown', (e) => {
       if ((e.key === 'Enter' || e.key === ' ') && (e.target as Element).closest('[data-arm]')) {
@@ -127,16 +125,16 @@ export class JunctionPanel {
     const game = this.game!;
     const control = game.ruleAt(this.node!);
     const current = optionOf(control);
-    const buttons = OPTIONS.map(({ id, label, item }) => {
+    const buttons = OPTIONS.map(({ id, item }) => {
       const left = item ? game.inventory[item] : null;
       const disabled = left === 0 && id !== current;
       return `<button data-option="${id}" aria-pressed="${id === current}" ${disabled ? 'disabled' : ''}>
-        ${item ? ITEM_ICON[item] : RIGHT_ICON}<span>${label}</span>${left === null ? '' : `<b>${left}</b>`}</button>`;
+        ${item ? ITEM_ICON[item] : RIGHT_ICON}<span>${t().panel.option[id].label}</span>${left === null ? '' : `<b>${left}</b>`}</button>`;
     }).join('');
     this.el!.innerHTML = `
-      <button class="close" data-action="close">${CLOSE_ICON}<span class="sr">Schliessen</span></button>
+      <button class="close" data-action="close">${CLOSE_ICON}<span class="sr">${t().close}</span></button>
       <div class="options">${buttons}</div>
-      <p class="hint">${OPTIONS.find((o) => o.id === current)!.hint}</p>
+      <p class="hint">${t().panel.option[current].hint}</p>
       ${current === 'stop' || current === 'priority' ? this.sketch(control) : ''}
       ${control.kind === 'signal' ? this.sliders(control.green) : ''}
       <div data-live></div>`;
@@ -145,23 +143,24 @@ export class JunctionPanel {
   private liveContent(): string {
     const game = this.game!;
     const node = this.node!;
+    const text = t().panel;
     const accident = game.accidents.at(node);
     const alert = accident
-      ? `Unfall! Ohne Streife in ${Math.ceil(accident.left)} s geräumt.`
+      ? text.accident(Math.ceil(accident.left))
       : game.accidents.isDangerous(node)
-        ? 'Unfallgefahr! Eine feste Regel senkt das Risiko.'
+        ? text.danger
         : '';
     const stays = game.police.leavesIn(node, game.time);
     const free = game.inventory.patrol;
     const idle = game.ruleAt(node).kind === 'roundabout' && !accident;
     const label =
       stays !== null
-        ? `Streife hier, noch ${Math.ceil(stays - 1e-6)} s`
+        ? text.patrolHere(Math.ceil(stays - 1e-6))
         : idle
-          ? 'Kreisel braucht keine Streife'
+          ? text.patrolIdle
           : free > 0
-            ? 'Streife schicken'
-            : `Streife bereit in ${Math.ceil(game.police.readyIn(game.time) - 1e-6)} s`;
+            ? text.patrolSend
+            : text.patrolReady(Math.ceil(game.police.readyIn(game.time) - 1e-6));
     const off = stays !== null || idle || free < 1;
     return `${alert && `<p class="alert">${alert}</p>`}
       <button class="patrol" data-action="patrol" ${off ? 'disabled' : ''}>${ITEM_ICON.patrol}<span>${label}</span>${off ? '' : `<b>${free}</b>`}</button>`;
@@ -170,11 +169,11 @@ export class JunctionPanel {
   private sketch(control: Control): string {
     const arms = this.game!.net.streetArms(this.node!);
     const marked = control.kind === 'priority' ? control.main : control.kind === 'rightOfWay' ? control.stops : [];
-    const word = control.kind === 'priority' ? 'Vorfahrt' : 'Stopp';
+    const word = t().panel.option[control.kind === 'priority' ? 'priority' : 'stop'].label;
     const buttons = arms
       .map((d) => {
         const on = marked.includes(d);
-        return `<g data-arm="${d}" role="button" tabindex="0" aria-pressed="${on}" aria-label="${word} ${ARM_NAME[d]}" class="${on ? `on ${control.kind}` : ''}" transform="rotate(${ARM_ROTATION[d]} 75 75)">
+        return `<g data-arm="${d}" role="button" tabindex="0" aria-pressed="${on}" aria-label="${word} ${t().panel.arms[d]}" class="${on ? `on ${control.kind}` : ''}" transform="rotate(${ARM_ROTATION[d]} 75 75)">
           <rect x="53" y="4" width="44" height="52" rx="10"/><circle cx="75" cy="26" r="9"/></g>`;
       })
       .join('');
@@ -182,7 +181,8 @@ export class JunctionPanel {
   }
 
   private sliders(green: readonly [number, number]): string {
-    return ['Nord–Süd', 'Ost–West']
+    return t()
+      .panel.axes
       .map(
         (name, i) => `<label class="slider"><span>${name}</span>
         <input type="range" data-phase="${i}" min="${GREEN_MIN}" max="${GREEN_MAX}" step="1" value="${green[i]}" />
@@ -196,7 +196,7 @@ export class JunctionPanel {
   }
 
   private report(result: Result): boolean {
-    if (!result.ok) showToast(this.root, REASON_TEXT[result.reason]);
+    if (!result.ok) showToast(this.root, t().reason[result.reason]);
     return result.ok;
   }
 

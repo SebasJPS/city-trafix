@@ -805,3 +805,12 @@ button.figure svg {
     padding: 8px 12px;
   }
 }
+
+.lang {
+  display: block;
+  width: fit-content;
+  margin: 8px auto -8px;
+  padding: 10px 16px;
+  color: #6d6555;
+  font-size: 15px;
+}

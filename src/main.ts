@@ -10,14 +10,20 @@ import { showBoard, showGameOver, showReward, showStart } from './ui/dialogs';
 import { loadHighscore, saveHighscore, saveOnLeave } from './ui/highscore';
 import { Hints } from './ui/hints';
 import { Hud, type Tool } from './ui/hud';
+import { chooseLang, setLang, t } from './ui/i18n';
 import { attachInput, nearestEdge, TOUCH_REACH } from './ui/input';
 import { JunctionPanel } from './ui/junctionPanel';
 import { loadName, LocalLeaderboard, saveName } from './ui/leaderboard';
-import { hideToast, REASON_TEXT, showToast } from './ui/messages';
+import { hideToast, showToast } from './ui/messages';
 import { OnlineLeaderboard } from './ui/online';
+
+setLang(chooseLang(location.search, navigator.languages));
 
 const canvas = document.querySelector<HTMLCanvasElement>('#city')!;
 const ui = document.querySelector<HTMLElement>('#ui')!;
+
+document.documentElement.lang = t().locale;
+canvas.setAttribute('aria-label', t().map);
 
 const KEY_ZOOM = 1.4;
 
@@ -87,17 +93,12 @@ function setSpeed(s: 1 | 3): void {
   paused = false;
 }
 
-const TOOL_HINT: Record<Tool, string> = {
-  road: 'Ziehe von einer Strasse aus. Tippe auf ein eigenes Stück, um es zu entfernen.',
-  widen: 'Tippe auf eine Strasse, um sie bis zur nächsten Kreuzung zu verbreitern.',
-};
-
 function toggleTool(tool: Tool): void {
   selection.tool = selection.tool === tool ? null : tool;
   selection.lane = null;
   selection.node = null;
   panel.close();
-  if (selection.tool) showToast(ui, TOOL_HINT[tool]);
+  if (selection.tool) showToast(ui, t().toolHint[tool]);
 }
 
 /** Nächster Abschnitt unter einem Punkt auf dem Bildschirm */
@@ -118,7 +119,7 @@ function zoom(factor: number, at?: Point): void {
 
 /** Zeigt den Grund, wenn ein Befehl abgelehnt wurde. */
 function report(result: Result): boolean {
-  if (!result.ok) showToast(ui, REASON_TEXT[result.reason]);
+  if (!result.ok) showToast(ui, t().reason[result.reason]);
   return result.ok;
 }
 
