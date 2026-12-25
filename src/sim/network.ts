@@ -41,8 +41,11 @@ export class Network {
   private closed = new Uint8Array(GRID_W * GRID_H * 4);
   /** Arme mit zwei Spuren pro Richtung */
   private wide = new Uint8Array(GRID_W * GRID_H);
+  /** Steigt mit jeder Änderung an Strassen, Breite und Zufahrten. */
+  version = 0;
 
   addStreet(a: NodeId, b: NodeId): void {
+    this.version++;
     const l = laneBetween(a, b);
     this.streets[a]! |= 1 << laneDir(l);
     this.streets[b]! |= 1 << opposite(laneDir(l));
@@ -59,6 +62,7 @@ export class Network {
 
   /** Breit oder schmal, gilt immer für beide Richtungen. */
   setWide(l: LaneId, on: boolean): void {
+    this.version++;
     for (const lane of [l, reverse(l)]) {
       const bit = 1 << laneDir(lane);
       if (on) this.wide[laneFrom(lane)]! |= bit;
@@ -96,6 +100,7 @@ export class Network {
   }
 
   addDriveway(building: NodeId, street: NodeId): void {
+    this.version++;
     const l = laneBetween(building, street);
     this.buildings[building] = 1;
     this.driveways[building]! |= 1 << laneDir(l);

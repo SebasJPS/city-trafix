@@ -3,14 +3,16 @@
 }
 
 html {
+  overflow-x: clip;
   color-scheme: light;
-  background: #efe8da;
-  color: #33302b;
+  background: #fff8ea;
+  color: #2f2213;
   font: 500 18px/1.55 ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, sans-serif;
 }
 
 body {
   margin: 0;
+  overflow-x: clip;
 }
 
 main,
@@ -21,7 +23,17 @@ footer {
 }
 
 header {
+  position: relative;
   padding: 40px 0 36px;
+}
+
+/* Wiese wie im Spiel, reicht bis hinter das Bild */
+header::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 calc(50% - 50vw) -220px;
+  background: repeating-conic-gradient(#79c25b 0 25%, #73bb56 0 50%) 50% 0 / 96px 96px;
 }
 
 .top {
@@ -63,7 +75,7 @@ a {
 }
 
 a:focus-visible {
-  outline: 3px solid #3b82b8;
+  outline: 3px solid #10305c;
   outline-offset: 3px;
   border-radius: 6px;
 }
@@ -72,15 +84,16 @@ a:focus-visible {
   display: inline-block;
   padding: 16px 32px;
   border-radius: 18px;
-  background: #33302b;
-  color: #fffdf8;
+  background: #cf3526;
+  box-shadow: 0 4px 0 #96231a;
+  color: #fff;
   font-size: 20px;
   font-weight: 700;
   text-decoration: none;
 }
 
 .play:hover {
-  background: #4b463e;
+  background: #b92c1f;
 }
 
 .play:focus-visible {
@@ -91,9 +104,9 @@ a:focus-visible {
   display: block;
   width: 100%;
   height: auto;
-  border: 6px solid #fffdf8;
+  border: 6px solid #fff8ea;
   border-radius: 24px;
-  box-shadow: 0 3px 0 #d8cdb8;
+  box-shadow: 0 4px 0 #b98548;
 }
 
 .how {
@@ -126,8 +139,8 @@ h2 {
   margin: 0 0 40px;
   padding: 24px 28px;
   border-radius: 24px;
-  background: #fffdf8;
-  box-shadow: 0 3px 0 #d8cdb8;
+  background: #f1e2c4;
+  box-shadow: 0 4px 0 #b98548;
 }
 
 .coffee p {
@@ -139,14 +152,14 @@ h2 {
 .coffee a {
   padding: 12px 24px;
   border-radius: 16px;
-  background: #f0b429;
-  color: #33302b;
+  background: #ffc21a;
+  color: #2f2213;
   font-weight: 700;
   text-decoration: none;
 }
 
 .coffee a:hover {
-  background: #e9a820;
+  background: #f2b200;
 }
 
 .coffee a:focus-visible {
@@ -156,7 +169,7 @@ h2 {
 footer {
   padding-top: 24px;
   padding-bottom: 40px;
-  color: #6d6555;
+  color: #6b5842;
   font-size: 15px;
 }
 
@@ -178,6 +191,10 @@ footer p {
 
   .top {
     margin-bottom: 28px;
+  }
+
+  header::before {
+    bottom: -90px;
   }
 
   .picture img {

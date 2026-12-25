@@ -119,7 +119,7 @@ const de: Texts = {
     intro: 'Die Stadt wächst von selbst. Du sorgst dafür, dass sie nicht im Stau erstickt.',
     junction: '<b>Tippe auf eine Kreuzung</b> und wähle Stopp, Vorfahrt, Ampel oder Kreisel.',
     street: '<b>Tippe auf eine Strasse</b>, um sie zur Einbahn zu machen. Nochmals tippen dreht sie um.',
-    goals: '<b>Behalte die Ziele im Blick.</b> Warten zu viele Fahrten zu lange, ist das Spiel vorbei.',
+    goals: '<b>Behalte die Ziele im Blick.</b> Ist eine Warteleiste zu lange voll, ist das Spiel vorbei.',
     patrol: '<b>Schick deine Streife</b> an eine Kreuzung. Sie winkt eine Weile die längste Kolonne durch.',
   },
   hint: {
@@ -229,7 +229,7 @@ const en: Texts = {
     intro: 'The city grows by itself. You keep it from choking on its own traffic.',
     junction: '<b>Tap a junction</b> and choose a stop sign, priority road, traffic light or roundabout.',
     street: '<b>Tap a street</b> to make it one-way. Tap again to reverse it.',
-    goals: '<b>Keep an eye on the destinations.</b> If too many trips wait too long, the game is over.',
+    goals: '<b>Keep an eye on the destinations.</b> If a waiting bar stays full for too long, the game is over.',
     patrol: '<b>Send your patrol</b> to a junction. For a while it waves the longest queue through.',
   },
   hint: {

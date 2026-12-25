@@ -11,8 +11,8 @@ body {
   height: 100%;
   margin: 0;
   overflow: hidden;
-  background: #efe8da;
-  color: #33302b;
+  background: #76c05c;
+  color: #3a2a18;
   font: 500 16px/1.4 ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, sans-serif;
 }
 
@@ -48,7 +48,7 @@ button {
 button:focus-visible,
 [role='button']:focus-visible,
 input:focus-visible {
-  outline: 3px solid #3b82b8;
+  outline: 3px solid #10305c;
   outline-offset: 2px;
 }
 
@@ -75,23 +75,43 @@ input:focus-visible {
 }
 
 .hud-bottom {
-  bottom: env(safe-area-inset-bottom);
+  bottom: 0;
   justify-content: center;
+  padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  border-top: 6px solid #c4945a;
+  background: #e3b778;
+  pointer-events: auto;
+}
+
+/* Oben stehen Verkehrsschilder: blau für Zahlen, grün für die Woche. */
+.figure,
+.week {
+  --sign: #1c5fb0;
+  --edge: #123f78;
+  margin: 3px;
+  padding: 4px 12px;
+  border: 2px solid #fff;
+  border-radius: 8px;
+  background: var(--sign);
+  box-shadow:
+    0 0 0 3px var(--sign),
+    0 4px 0 3px var(--edge);
+  color: #fff;
 }
 
 .figure {
-  min-width: 90px;
+  flex-shrink: 0;
+  min-width: 84px;
   line-height: 1.1;
 }
 
 .figure span {
   display: block;
   font-size: 13px;
-  color: #6d6555;
 }
 
 .figure b {
-  font-size: 26px;
+  font-size: 24px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -100,16 +120,20 @@ input:focus-visible {
 }
 
 .week {
+  --sign: #1a7d43;
+  --edge: #0f5229;
+  padding: 6px 14px 8px;
   text-align: center;
+  text-wrap: balance;
   font-weight: 700;
 }
 
 .bar {
-  width: clamp(90px, 18vw, 180px);
+  width: clamp(80px, 18vw, 180px);
   height: 6px;
-  margin-top: 6px;
+  margin: 5px auto 0;
   border-radius: 3px;
-  background: #d8cdb8;
+  background: rgb(255 255 255 / 0.32);
   overflow: hidden;
 }
 
@@ -117,7 +141,7 @@ input:focus-visible {
   display: block;
   height: 100%;
   width: 0;
-  background: #33302b;
+  background: #fff;
 }
 
 .stocks,
@@ -127,8 +151,8 @@ input:focus-visible {
   align-items: center;
   height: 56px;
   border-radius: 18px;
-  background: #fffdf8;
-  box-shadow: 0 2px 0 #d8cdb8;
+  background: #fff8ea;
+  box-shadow: 0 3px 0 #b98548;
 }
 
 .stocks {
@@ -146,7 +170,7 @@ input:focus-visible {
 
 .stock.empty,
 .tool.empty {
-  color: #857c69;
+  color: #7d6a50;
 }
 
 .stock svg,
@@ -175,21 +199,21 @@ input:focus-visible {
 }
 
 .hud button[aria-pressed='true'] {
-  background: #33302b;
-  color: #fffdf8;
+  background: #cf3526;
+  color: #fff;
 }
 
 .overview {
   position: fixed;
-  top: calc(72px + env(safe-area-inset-top));
+  top: calc(80px + env(safe-area-inset-top));
   right: max(16px, env(safe-area-inset-right));
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 0 14px 0 10px;
   border-radius: 14px;
-  background: #fffdf8;
-  box-shadow: 0 2px 0 #d8cdb8;
+  background: #fff8ea;
+  box-shadow: 0 3px 0 #b98548;
   font-size: 14px;
 }
 
@@ -203,14 +227,34 @@ button.figure {
   grid-template-columns: 24px auto;
   column-gap: 10px;
   align-items: center;
-  padding: 6px 12px;
-  border-radius: 14px;
-  background: #fffdf8;
-  box-shadow: 0 2px 0 #d8cdb8;
 }
 
 button.figure svg {
   grid-row: span 2;
+}
+
+/* Genug Platz: jede Regel liegt als eigenes Plättchen auf dem Brett. */
+@media (min-width: 960px) and (min-height: 481px) {
+  .stocks {
+    gap: 12px;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .stock {
+    height: 56px;
+    padding: 0 16px;
+    border-radius: 14px;
+    background: #fff8ea;
+    box-shadow: 0 3px 0 #b98548;
+  }
+
+  .stock.empty,
+  .tool.empty {
+    background: #f3dab0;
+    color: #6b5842;
+  }
 }
 
 /* Kreuzungspanel */
@@ -220,8 +264,8 @@ button.figure svg {
   width: 268px;
   padding: 14px;
   border-radius: 20px;
-  background: #fffdf8;
-  box-shadow: 0 8px 28px rgb(90 75 50 / 0.24);
+  background: #fff8ea;
+  box-shadow: 0 8px 28px rgb(40 50 20 / 0.35);
   max-height: calc(100vh - 168px);
   overflow: auto;
 }
@@ -232,7 +276,7 @@ button.figure svg {
   right: 6px;
   display: grid;
   place-items: center;
-  color: #6d6555;
+  color: #6b5842;
 }
 
 .options button {
@@ -255,13 +299,13 @@ button.figure svg {
 }
 
 .options button[aria-pressed='true'] {
-  background: #efe8da;
+  background: #f1e2c4;
   font-weight: 700;
 }
 
 .options button:disabled {
   cursor: default;
-  color: #857c69;
+  color: #7d6a50;
 }
 
 .options button:disabled svg {
@@ -295,8 +339,8 @@ button.figure svg {
 
 .patrol:disabled {
   cursor: default;
-  background: #efe8da;
-  color: #6d6555;
+  background: #f1e2c4;
+  color: #6b5842;
 }
 
 .alert {
@@ -311,7 +355,7 @@ button.figure svg {
 .hint {
   margin: 10px 12px 0;
   font-size: 14px;
-  color: #6d6555;
+  color: #6b5842;
 }
 
 .sketch {
@@ -320,7 +364,7 @@ button.figure svg {
 }
 
 .sketch rect {
-  fill: #e4dac6;
+  fill: #e6d3ad;
 }
 
 .sketch g {
@@ -328,11 +372,11 @@ button.figure svg {
 }
 
 .sketch circle {
-  fill: #fffdf8;
+  fill: #fff8ea;
 }
 
 .sketch .on.rightOfWay circle {
-  fill: #e0483e;
+  fill: #e4412f;
 }
 
 .sketch .on.priority circle {
@@ -340,7 +384,7 @@ button.figure svg {
 }
 
 .sketch .on rect {
-  fill: #cfc2a8;
+  fill: #c9a56c;
 }
 
 .slider {
@@ -362,7 +406,7 @@ button.figure svg {
   width: 100%;
   height: 44px;
   margin: 0;
-  accent-color: #2fa36b;
+  accent-color: #1a7d43;
 }
 
 /* Dialoge und Hinweise */
@@ -374,7 +418,7 @@ button.figure svg {
   place-items: center;
   padding: 16px;
   overflow: auto;
-  background: rgb(239 232 218 / 0.72);
+  background: rgb(52 98 40 / 0.6);
 }
 
 .sheet {
@@ -382,8 +426,8 @@ button.figure svg {
   width: min(460px, 100%);
   padding: 28px;
   border-radius: 28px;
-  background: #fffdf8;
-  box-shadow: 0 12px 40px rgb(90 75 50 / 0.26);
+  background: #fff8ea;
+  box-shadow: 0 12px 40px rgb(40 50 20 / 0.4);
   text-align: center;
 }
 
@@ -419,8 +463,9 @@ button.figure svg {
   padding: 0 28px;
   height: 52px;
   border-radius: 16px;
-  background: #33302b;
-  color: #fffdf8;
+  background: #cf3526;
+  box-shadow: 0 4px 0 #96231a;
+  color: #fff;
   font-weight: 700;
 }
 
@@ -438,12 +483,12 @@ button.figure svg {
   min-height: 130px;
   padding: 16px 12px;
   border-radius: 18px;
-  background: #efe8da;
-  box-shadow: 0 3px 0 #d8cdb8;
+  background: #f1e2c4;
+  box-shadow: 0 3px 0 #b98548;
 }
 
 .card:hover {
-  background: #e7dec9;
+  background: #e9d5ac;
 }
 
 .level {
@@ -464,7 +509,7 @@ button.figure svg {
   padding: 0 18px;
   height: 52px;
   border-radius: 16px;
-  background: #efe8da;
+  background: #f1e2c4;
   font-weight: 700;
 }
 
@@ -474,7 +519,7 @@ button.figure svg {
   margin-top: 14px;
   padding: 4px;
   border-radius: 16px;
-  background: #efe8da;
+  background: #f1e2c4;
 }
 
 .tabs[hidden] {
@@ -492,8 +537,8 @@ button.figure svg {
 }
 
 .tabs button[aria-pressed='true'] {
-  background: #33302b;
-  color: #fffdf8;
+  background: #1c5fb0;
+  color: #fff;
 }
 
 .gain {
@@ -525,7 +570,7 @@ button.figure svg {
   min-width: 0;
   height: 48px;
   padding: 0 14px;
-  border: 2px solid #d8cdb8;
+  border: 2px solid #b98548;
   border-radius: 14px;
   background: #fff;
   color: inherit;
@@ -535,8 +580,8 @@ button.figure svg {
 .enter button {
   padding: 0 18px;
   border-radius: 14px;
-  background: #2b7d53;
-  color: #fffdf8;
+  background: #1a7d43;
+  color: #fff8ea;
   font-weight: 700;
 }
 
@@ -544,7 +589,7 @@ button.figure svg {
   grid-column: 1 / -1;
   margin: 0;
   font-size: 14px;
-  color: #6d6555;
+  color: #6b5842;
 }
 
 .enter p:empty {
@@ -562,7 +607,7 @@ button.figure svg {
 
 .sheet .note {
   font-size: 14px;
-  color: #6d6555;
+  color: #6b5842;
 }
 
 .board {
@@ -577,7 +622,7 @@ button.figure svg {
 .board th {
   font-size: 13px;
   font-weight: 500;
-  color: #6d6555;
+  color: #6b5842;
 }
 
 .board th,
@@ -600,11 +645,12 @@ button.figure svg {
   z-index: 1;
   left: 50%;
   bottom: calc(92px + env(safe-area-inset-bottom));
+  width: max-content;
   max-width: calc(100vw - 32px);
   padding: 10px 18px;
   border-radius: 14px;
-  background: #33302b;
-  color: #fffdf8;
+  background: #3a2a18;
+  color: #fff8ea;
   transform: translate(-50%, 8px);
   opacity: 0;
   pointer-events: none;
@@ -630,7 +676,8 @@ button.figure svg {
   .hud-bottom {
     flex-wrap: wrap;
     gap: 8px;
-    padding: 8px;
+    padding: 6px 8px calc(8px + env(safe-area-inset-bottom));
+    border-top-width: 4px;
   }
 
   .stocks {
@@ -658,8 +705,7 @@ button.figure svg {
   }
 
   .toast {
-    bottom: 124px;
-    width: max-content;
+    bottom: 128px;
   }
 
   /* Das Panel liegt unten, der Hinweis darf es nicht verdecken. */
@@ -668,8 +714,20 @@ button.figure svg {
     bottom: auto;
   }
 
+  .hud-top {
+    gap: 8px;
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+
+  .figure {
+    min-width: 0;
+    padding: 4px 8px;
+  }
+
   .week {
-    font-size: 15px;
+    padding: 5px 8px 7px;
+    font-size: 14px;
     line-height: 1.2;
   }
 
@@ -695,9 +753,24 @@ button.figure svg {
   }
 }
 
+@media (max-width: 359px) {
+  .stocks {
+    gap: 7px;
+    padding: 0 8px;
+  }
+
+  button.figure {
+    display: block;
+  }
+
+  button.figure svg {
+    display: none;
+  }
+}
+
 @media (max-height: 480px) {
   .overview {
-    top: 52px;
+    top: 56px;
   }
 
   .hud {
@@ -705,8 +778,35 @@ button.figure svg {
     padding-bottom: 4px;
   }
 
+  .figure,
+  button.figure {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  button.figure {
+    align-items: center;
+  }
+
+  .figure,
+  .week {
+    padding-top: 1px;
+    padding-bottom: 1px;
+  }
+
   .figure b {
     font-size: 20px;
+  }
+
+  .week {
+    font-size: 14px;
+    line-height: 1.2;
+  }
+
+  .bar {
+    height: 4px;
+    margin: 2px auto 3px;
   }
 
   .stocks,
@@ -721,6 +821,9 @@ button.figure svg {
 
   .hud-bottom {
     gap: 8px;
+    padding-top: 2px;
+    padding-bottom: calc(4px + env(safe-area-inset-bottom));
+    border-top-width: 2px;
     padding-left: max(8px, env(safe-area-inset-left));
     padding-right: max(8px, env(safe-area-inset-right));
   }
@@ -811,6 +914,6 @@ button.figure svg {
   width: fit-content;
   margin: 8px auto -8px;
   padding: 10px 16px;
-  color: #6d6555;
+  color: #6b5842;
   font-size: 15px;
 }
