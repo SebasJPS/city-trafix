@@ -199,4 +199,4 @@ test('wildes Umbauen, Unfälle und Streifen zusammen: nichts überlappt, und jed
     expect(g.traffic.cars).toHaveLength(0);
   }
   expect(crashes).toBeGreaterThan(10);
-}, 60_000);
+});

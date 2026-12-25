@@ -80,7 +80,7 @@ describe('Balance über 10 Startwerte', () => {
       police: SEEDS.map((s) => survive(s, policeOnly, 'rushhour')),
       ruled: SEEDS.map((s) => survive(s, autoPlay, 'rushhour')),
     };
-  }, 180_000);
+  });
 
   test('Regeln lohnen sich', () => {
     expect(median(ruled)).toBeGreaterThanOrEqual(1.3 * median(idle));
