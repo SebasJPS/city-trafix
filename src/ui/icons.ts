@@ -25,6 +25,9 @@ export const ITEM_ICON: Record<Item, string> = {
   widen: svg(
     '<rect x="6" y="2" width="12" height="20" rx="2" fill="#8d8674" stroke="none"/><path d="M12 4v3M12 10.5v3M12 17v3" stroke="#fff"/><path d="M4 9 1.5 12 4 15M20 9l2.5 3-2.5 3"/>',
   ),
+  patrol: svg(
+    '<path d="M9 6.5h6" stroke="#e0483e" stroke-width="3"/><path d="M12 6.5h3" stroke="#3b82b8" stroke-width="3"/><path d="M2 12.5 6 11l1.8-3h7.6l2.6 3 4 1v5H2z" fill="#fffdf8" stroke="#33302b" stroke-width="1.4"/><path d="M2.7 14h18.6" stroke="#3b82b8" stroke-width="2.4" stroke-linecap="butt"/><circle cx="7" cy="17.5" r="2.3" fill="#33302b" stroke="none"/><circle cx="17" cy="17.5" r="2.3" fill="#33302b" stroke="none"/>',
+  ),
 };
 
 export const RIGHT_ICON = svg('<path d="M12 21V4M7.5 8.5 12 4l4.5 4.5M20 13h-4.5M4 13h4.5"/>');

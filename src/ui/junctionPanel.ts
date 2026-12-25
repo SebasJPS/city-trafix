@@ -1,6 +1,6 @@
 import type { Point } from '../render/pose';
 import { GREEN_MAX, GREEN_MIN } from '../sim/config';
-import type { Game } from '../sim/game';
+import type { Game, Result } from '../sim/game';
 import { mainArms } from '../sim/junctions';
 import type { Network } from '../sim/network';
 import type { Item } from '../sim/rewards';
@@ -23,7 +23,7 @@ const ARM_ROTATION = [0, 90, 180, 270] as const;
 
 function optionOf(c: Control): OptionId {
   if (c.kind === 'rightOfWay') return c.stops.length > 0 ? 'stop' : 'plain';
-  return c.kind === 'driveway' ? 'plain' : c.kind;
+  return c.kind === 'driveway' || c.kind === 'police' ? 'plain' : c.kind;
 }
 
 /** Sinnvoller Anfang: die breite oder durchgehende Strasse hat Vorfahrt, ein anderer Arm hält. */
@@ -49,6 +49,7 @@ export class JunctionPanel {
   private el: HTMLElement | null = null;
   private game: Game | null = null;
   private anchor: Point = { x: 0, y: 0 };
+  private live = '';
 
   constructor(
     private readonly root: HTMLElement,
@@ -81,6 +82,16 @@ export class JunctionPanel {
     return this.el?.offsetHeight ?? 0;
   }
 
+  /** Hält Streife und Warnung aktuell, der Rest ändert sich nur durch Bedienung. */
+  update(): void {
+    const place = this.el?.querySelector('[data-live]');
+    if (!place) return;
+    const html = this.liveContent();
+    if (html === this.live) return;
+    this.live = html;
+    place.innerHTML = html;
+  }
+
   close(): void {
     if (!this.el) return;
     this.el.remove();
@@ -104,6 +115,8 @@ export class JunctionPanel {
       ? ['option', 'arm'].map((k) => [k, document.activeElement!.getAttribute(`data-${k}`)] as const)
       : [];
     this.renderContent();
+    this.live = '';
+    this.update();
     this.place();
     for (const [k, v] of focused) {
       if (v !== null) this.el!.querySelector<HTMLElement>(`[data-${k}="${v}"]`)?.focus();
@@ -112,7 +125,7 @@ export class JunctionPanel {
 
   private renderContent(): void {
     const game = this.game!;
-    const control = game.controlAt(this.node!);
+    const control = game.ruleAt(this.node!);
     const current = optionOf(control);
     const buttons = OPTIONS.map(({ id, label, item }) => {
       const left = item ? game.inventory[item] : null;
@@ -125,7 +138,33 @@ export class JunctionPanel {
       <div class="options">${buttons}</div>
       <p class="hint">${OPTIONS.find((o) => o.id === current)!.hint}</p>
       ${current === 'stop' || current === 'priority' ? this.sketch(control) : ''}
-      ${control.kind === 'signal' ? this.sliders(control.green) : ''}`;
+      ${control.kind === 'signal' ? this.sliders(control.green) : ''}
+      <div data-live></div>`;
+  }
+
+  private liveContent(): string {
+    const game = this.game!;
+    const node = this.node!;
+    const accident = game.accidents.at(node);
+    const alert = accident
+      ? `Unfall! Ohne Streife in ${Math.ceil(accident.left)} s geräumt.`
+      : game.accidents.isDangerous(node)
+        ? 'Unfallgefahr! Eine feste Regel senkt das Risiko.'
+        : '';
+    const stays = game.police.leavesIn(node, game.time);
+    const free = game.inventory.patrol;
+    const idle = game.ruleAt(node).kind === 'roundabout' && !accident;
+    const label =
+      stays !== null
+        ? `Streife hier, noch ${Math.ceil(stays - 1e-6)} s`
+        : idle
+          ? 'Kreisel braucht keine Streife'
+          : free > 0
+            ? 'Streife schicken'
+            : `Streife bereit in ${Math.ceil(game.police.readyIn(game.time) - 1e-6)} s`;
+    const off = stays !== null || idle || free < 1;
+    return `${alert && `<p class="alert">${alert}</p>`}
+      <button class="patrol" data-action="patrol" ${off ? 'disabled' : ''}>${ITEM_ICON.patrol}<span>${label}</span>${off ? '' : `<b>${free}</b>`}</button>`;
   }
 
   private sketch(control: Control): string {
@@ -153,7 +192,10 @@ export class JunctionPanel {
   }
 
   private apply(control: SelectableControl): boolean {
-    const result = this.game!.setControl(this.node!, control);
+    return this.report(this.game!.setControl(this.node!, control));
+  }
+
+  private report(result: Result): boolean {
     if (!result.ok) showToast(this.root, REASON_TEXT[result.reason]);
     return result.ok;
   }
@@ -161,7 +203,11 @@ export class JunctionPanel {
   private onClick(e: Event): void {
     const target = e.target as Element;
     if (target.closest('[data-action="close"]')) return this.close();
-    const control = this.game!.controlAt(this.node!);
+    if (target.closest('[data-action="patrol"]')) {
+      this.report(this.game!.sendPatrol(this.node!));
+      return this.update();
+    }
+    const control = this.game!.ruleAt(this.node!);
     const option = target.closest<HTMLButtonElement>('[data-option]');
     if (option && !option.disabled) {
       const id = option.dataset.option as OptionId;
@@ -188,7 +234,7 @@ export class JunctionPanel {
 
   private onInput(e: Event): void {
     const slider = e.target as HTMLInputElement;
-    const control = this.game!.controlAt(this.node!);
+    const control = this.game!.ruleAt(this.node!);
     if (control.kind !== 'signal') return;
     const green: [number, number] = [...control.green];
     green[Number(slider.dataset.phase)] = Number(slider.value);

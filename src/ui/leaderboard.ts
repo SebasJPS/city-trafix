@@ -1,3 +1,4 @@
+import type { Level } from '../sim/types';
 import { loadHighscore } from './highscore';
 
 export interface Entry {
@@ -20,7 +21,7 @@ export interface Leaderboard {
 export const BOARD_SIZE = 10;
 export const NAME_MAX = 16;
 
-const BOARD_KEY = 'city-trafix.leaderboard.normal';
+const BOARD_KEY = 'city-trafix.leaderboard';
 const NAME_KEY = 'city-trafix.name';
 
 /** Platz, den eine neue Partie bekäme, null ausserhalb der Liste. */
@@ -35,23 +36,26 @@ export const cleanName = (raw: string): string =>
 export const loadName = (): string => cleanName(read(NAME_KEY) ?? '');
 export const saveName = (name: string): void => write(NAME_KEY, cleanName(name));
 
-/** Liste in diesem Browser. */
+/** Liste einer Stufe in diesem Browser. */
 export class LocalLeaderboard implements Leaderboard {
+  private readonly key: string;
+
   /** Übernimmt den Bestwert aus der Zeit vor der Liste, bevor die nächste Partie ihn ändert. */
-  constructor() {
-    if (read(BOARD_KEY) !== null) return;
-    const score = loadHighscore();
+  constructor(level: Level = 'normal') {
+    this.key = `${BOARD_KEY}.${level}`;
+    if (read(this.key) !== null) return;
+    const score = loadHighscore(level);
     const entries: Entry[] = score > 0 ? [{ name: 'Bisher', score, week: null, at: null }] : [];
-    write(BOARD_KEY, JSON.stringify(entries));
+    write(this.key, JSON.stringify(entries));
   }
 
   async list(): Promise<Entry[]> {
-    return parse(read(BOARD_KEY) ?? '[]');
+    return parse(read(this.key) ?? '[]');
   }
 
   async add(entry: Entry): Promise<Entry[]> {
     const entries = ranked([...(await this.list()), entry]);
-    write(BOARD_KEY, JSON.stringify(entries));
+    write(this.key, JSON.stringify(entries));
     return entries;
   }
 }

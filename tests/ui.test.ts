@@ -1,16 +1,17 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { Loop } from '../src/loop';
+import { POLICE_S } from '../src/sim/config';
 import { Game, type Reason } from '../src/sim/game';
 import { mainArms } from '../src/sim/junctions';
 import { laneBetween, Network, nodeAt } from '../src/sim/network';
-import { showBoard, showGameOver, showReward } from '../src/ui/dialogs';
+import { showBoard, showGameOver, showReward, showStart } from '../src/ui/dialogs';
 import { Hud } from '../src/ui/hud';
 import type { Entry } from '../src/ui/leaderboard';
 import { JunctionPanel } from '../src/ui/junctionPanel';
-import { REASON_TEXT, showToast } from '../src/ui/messages';
+import { hideToast, REASON_TEXT, showToast } from '../src/ui/messages';
 import { street } from './helpers/nets';
-import { grownUntil } from './helpers/play';
+import { grownUntil, playCalm } from './helpers/play';
 
 let root: HTMLElement;
 beforeEach(() => {
@@ -117,6 +118,58 @@ describe('Kreuzungspanel', () => {
   });
 });
 
+describe('Streife im Panel', () => {
+  const button = () => root.querySelector<HTMLButtonElement>('[data-action="patrol"]')!;
+
+  test('schickt sie los und zählt dann herunter, die gewählte Regel bleibt sichtbar', () => {
+    const { game, node, panel } = openPanel();
+    expect(button().textContent).toContain('Streife schicken');
+    click('[data-action="patrol"]');
+    expect(game.controlAt(node).kind).toBe('police');
+    expect(root.querySelector('[data-option="plain"]')!.getAttribute('aria-pressed')).toBe('true');
+    expect(button().disabled).toBe(true);
+    expect(button().textContent).toContain(`noch ${POLICE_S} s`);
+    playCalm(game, 5);
+    panel.update();
+    expect(button().textContent).toContain(`noch ${POLICE_S - 5} s`);
+    playCalm(game, POLICE_S - 4);
+    panel.update();
+    expect(button().disabled).toBe(true);
+    expect(button().textContent).toMatch(/bereit in \d+ s/);
+  });
+
+  test('am Kreisel gibt es nichts zu regeln', () => {
+    const { game, node, panel } = openPanel();
+    game.inventory.roundabout = 1;
+    game.setControl(node, { kind: 'roundabout' });
+    panel.update();
+    expect(button().disabled).toBe(true);
+  });
+
+  test('warnt vor einem Unfall und zeigt, wie lange einer noch dauert', () => {
+    const { game, node, panel } = openPanel();
+    const notice = () => root.querySelector('.alert')?.textContent ?? '';
+    expect(notice()).toBe('');
+    vi.spyOn(game.accidents, 'isDangerous').mockReturnValue(true);
+    panel.update();
+    expect(notice()).toContain('Unfallgefahr');
+    const [a, b] = game.traffic.cars;
+    game.accidents.active.set(node, { cars: [a!, b!], left: 13.2 });
+    panel.update();
+    expect(notice()).toContain('14 s');
+  });
+});
+
+describe('Stufenwahl', () => {
+  test.each(['normal', 'rushhour'] as const)('%s', (level) => {
+    const start = vi.fn();
+    showStart(root, start);
+    click(`[data-level="${level}"]`);
+    expect(start).toHaveBeenCalledExactlyOnceWith(level);
+    expect(root.querySelector('.dialog')).toBeNull();
+  });
+});
+
 test('Belohnung bucht einmal bei schnellem Doppelklick', () => {
   const game = new Game(1);
   while (game.status === 'running') game.step();
@@ -143,9 +196,10 @@ describe('Bestenliste', () => {
   const rows = () => [...root.querySelectorAll('.board tbody tr')].map((r) => r.textContent!.replace(/\s+/g, ' ').trim());
   const over = (entries: Entry[], score: number, name = '') => {
     const again = vi.fn();
+    const change = vi.fn();
     const enter = vi.fn(async (n: string) => [entry(n, score), ...entries]);
-    showGameOver(root, { score, best: 50, isRecord: false, week: 3 }, { entries, name, enter }, again);
-    return { again, enter };
+    showGameOver(root, { score, best: 50, isRecord: false, week: 3 }, { entries, name, enter }, { again, change });
+    return { again, change, enter };
   };
   const submit = (name: string) => {
     root.querySelector<HTMLInputElement>('input[name="name"]')!.value = name;
@@ -160,6 +214,13 @@ describe('Bestenliste', () => {
     click('[data-action="again"]');
     expect(again).toHaveBeenCalledOnce();
     expect(enter).not.toHaveBeenCalled();
+  });
+
+  test('nach dem Ende lässt sich die Stufe wechseln', () => {
+    const { again, change } = over([], 42);
+    click('[data-action="change"]');
+    expect(change).toHaveBeenCalledOnce();
+    expect(again).not.toHaveBeenCalled();
   });
 
   test('eine gute Partie lässt sich mit dem gemerkten Namen eintragen und ist dann hervorgehoben', async () => {
@@ -190,7 +251,8 @@ describe('Bestenliste', () => {
 
   test('Namen sind reiner Text, alte Bestwerte haben weder Woche noch Datum', () => {
     const close = vi.fn();
-    showBoard(root, [entry('<img src=x>', 9), { name: 'Bisher', score: 5, week: null, at: null }], close);
+    const normal = [entry('<img src=x>', 9), { name: 'Bisher', score: 5, week: null, at: null }];
+    showBoard(root, { normal, rushhour: [] }, 'normal', close);
     expect(root.querySelector('img')).toBeNull();
     expect(rows()).toEqual(['1 <img src=x> 9 4 25.12.26', '2 Bisher 5 – –']);
     click('[data-action="close"]');
@@ -198,8 +260,16 @@ describe('Bestenliste', () => {
     expect(root.querySelector('.dialog')).toBeNull();
   });
 
+  test('jede Stufe hat ihre eigene Liste, Umschalten schliesst nicht', () => {
+    showBoard(root, { normal: [entry('Mia', 9)], rushhour: [entry('Ben', 7)] }, 'rushhour', () => {});
+    expect(rows()).toEqual(['1 Ben 7 4 25.12.26']);
+    click('[data-tab="normal"]');
+    expect(rows()).toEqual(['1 Mia 9 4 25.12.26']);
+    expect(root.querySelector('[data-tab="normal"]')!.getAttribute('aria-pressed')).toBe('true');
+  });
+
   test('leere Liste erklärt sich', () => {
-    showBoard(root, [], () => {});
+    showBoard(root, { normal: [], rushhour: [] }, 'normal', () => {});
     expect(root.querySelector('.board')).toBeNull();
     expect(root.textContent).toContain('Noch keine Einträge');
   });
@@ -207,7 +277,7 @@ describe('Bestenliste', () => {
 
 test('Ablehnung zeigt Text für jeden Grund', () => {
   const reasons: Reason[] = [
-    'noStock', 'notJunction', 'badArms', 'unreachable', 'blocked', 'occupied', 'notYours', 'notNow',
+    'noStock', 'notJunction', 'badArms', 'unreachable', 'blocked', 'occupied', 'notYours', 'notNow', 'noPatrol', 'alreadyThere', 'selfRegulated',
   ];
   for (const r of reasons) {
     showToast(root, REASON_TEXT[r]);
@@ -215,6 +285,8 @@ test('Ablehnung zeigt Text für jeden Grund', () => {
     expect(REASON_TEXT[r].length).toBeGreaterThan(10);
   }
   expect(root.querySelectorAll('.toast')).toHaveLength(1);
+  hideToast(root);
+  expect(root.querySelector('.toast.visible')).toBeNull();
 });
 
 test('Umbauen in der Pause', () => {
@@ -238,6 +310,8 @@ test('HUD zeigt Stand und meldet Bedienung', () => {
   expect(root.querySelector('[data-hud="score"]')!.textContent).toBe('17');
   expect(root.querySelector('[data-hud="best"]')!.textContent).toBe('99');
   expect(root.querySelector('[data-stock="signal"]')!.textContent).toContain('1');
+  expect(root.querySelector('[data-stock="patrol"]')!.textContent).toBe('1');
+  expect(root.querySelector('[data-hud="week"]')!.textContent).toBe('Woche 1');
   click('[data-action="board"]');
   expect(on.board).toHaveBeenCalledOnce();
   click('[data-action="pause"]');
@@ -269,4 +343,10 @@ test('Vorschlag für Vorfahrt und Stopp bevorzugt die breite Strasse', () => {
   net.setWide(laneBetween(n, nodeAt(3, 5)), false);
   net.setWide(laneBetween(n, nodeAt(4, 6)), true);
   expect(mainArms(net, n)).toEqual([1, 2]);
+});
+
+test('HUD nennt die Rushhour', () => {
+  const on = { pause: vi.fn(), speed: vi.fn(), tool: vi.fn(), overview: vi.fn(), board: vi.fn() };
+  new Hud(root, on).update(new Game(1, 'rushhour'), { best: 0, paused: false, speed: 1, tool: null, zoomed: false });
+  expect(root.querySelector('[data-hud="week"]')!.textContent).toBe('Rushhour, Woche 1');
 });

@@ -60,7 +60,7 @@ export const HOUSE_DEST_SPACING = 4;
 // --- Balance ---
 
 export const WEEK_S = 60;
-export const START_INVENTORY = { stop: 4, priority: 2, signal: 1, roundabout: 0, oneWay: 3, road: 0, widen: 0 };
+export const START_INVENTORY = { stop: 4, priority: 2, signal: 1, roundabout: 0, oneWay: 3, road: 0, widen: 0, patrol: 1 };
 /** Belohnungspakete, das erste ist in Woche 1 immer dabei. */
 export const REWARDS = [
   { signal: 2 },
@@ -69,7 +69,11 @@ export const REWARDS = [
   { priority: 3, stop: 2 },
   { road: 5, oneWay: 2 },
   { widen: 2 },
+  { patrol: 1, stop: 2 },
 ];
+/** Eine zweite Streife gibt es ab dieser Woche, mehr als so viele nie. */
+export const PATROL_FROM_WEEK = 3;
+export const PATROL_MAX = 2;
 export const GREEN_MIN = 2;
 export const GREEN_MAX = 12;
 
@@ -102,3 +106,25 @@ export const OVERFLOW_S = 30;
 export const RECOVER_S = 60;
 /** So oft werden freie Autos gesucht. */
 export const DISPATCH_EVERY = 0.2;
+
+// --- Polizei und Unfälle ---
+
+/** Einsatz und Pause einer Streife in Sekunden */
+export const POLICE_S = 30;
+export const POLICE_REST_S = 40;
+/** So lange winkt sie mindestens dieselbe Kolonne. */
+export const POLICE_HOLD = 3;
+/** So viel schneller räumt sie einen Unfall. */
+export const POLICE_CLEARS = 3;
+export const ACCIDENT_S = 20;
+/** So lange steht das Warnzeichen mindestens vor einem Unfall. */
+export const ACCIDENT_NOTICE = 12;
+/** Risiko pro Begegnung zweier Autos, deren Wege sich kreuzen, ohne Regel. */
+export const RISK_PER_MEETING = 0.12;
+/** Um so viel sinkt das Risiko pro Sekunde. */
+export const RISK_DECAY = 0.014;
+/** Ab hier warnt die Kreuzung, erst darunter verschwindet das Zeichen wieder. */
+export const RISK_WARN = 0.5;
+export const RISK_WARN_ENDS = 0.4;
+/** Anteil am Risiko einer Kreuzung ohne Regel */
+export const RISK_SHARE = { plain: 1, stop: 0.15, priority: 0.1, signal: 0.05, roundabout: 0.05 };

@@ -83,3 +83,11 @@ test('Namen werden aufgeräumt, gekürzt und gemerkt', () => {
   saveName('Mia');
   expect(loadName()).toBe('Mia');
 });
+
+test('jede Stufe führt ihre eigene Liste, der alte Bestwert gehört zu «Normal»', async () => {
+  saveHighscore(80);
+  const [normal, rush] = [new LocalLeaderboard('normal'), new LocalLeaderboard('rushhour')];
+  await rush.add(entry('Ben', 40));
+  expect((await normal.list()).map((e) => e.name)).toEqual(['Bisher']);
+  expect((await rush.list()).map((e) => e.name)).toEqual(['Ben']);
+});

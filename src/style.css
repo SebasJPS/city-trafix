@@ -149,6 +149,11 @@ input:focus-visible {
   color: #857c69;
 }
 
+.stock svg,
+.tool svg {
+  flex-shrink: 0;
+}
+
 .stock.empty svg,
 .tool.empty svg {
   opacity: 0.4;
@@ -193,6 +198,7 @@ input:focus-visible {
 }
 
 button.figure {
+  flex-shrink: 0;
   display: grid;
   grid-template-columns: 24px auto;
   column-gap: 10px;
@@ -260,6 +266,46 @@ button.figure svg {
 
 .options button:disabled svg {
   opacity: 0.4;
+}
+
+.patrol {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-top: 12px;
+  padding: 0 12px;
+  border-radius: 12px;
+  background: #dce8f0;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
+.patrol span {
+  white-space: nowrap;
+}
+
+.patrol svg {
+  flex-shrink: 0;
+}
+
+.patrol b {
+  margin-left: auto;
+}
+
+.patrol:disabled {
+  cursor: default;
+  background: #efe8da;
+  color: #6d6555;
+}
+
+.alert {
+  margin: 12px 0 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #fbdcd8;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
 }
 
 .hint {
@@ -398,6 +444,47 @@ button.figure svg {
 
 .card:hover {
   background: #e7dec9;
+}
+
+.level {
+  gap: 4px;
+  min-height: 104px;
+}
+
+.level b {
+  font-size: 19px;
+}
+
+.level span {
+  font-size: 14px;
+}
+
+.secondary {
+  margin: 24px 0 0 8px;
+  padding: 0 18px;
+  height: 52px;
+  border-radius: 16px;
+  background: #efe8da;
+  font-weight: 700;
+}
+
+.tabs {
+  display: inline-flex;
+  gap: 4px;
+  margin-top: 14px;
+  padding: 4px;
+  border-radius: 16px;
+  background: #efe8da;
+}
+
+.tabs button {
+  padding: 0 18px;
+  border-radius: 12px;
+}
+
+.tabs button[aria-pressed='true'] {
+  background: #33302b;
+  color: #fffdf8;
 }
 
 .gain {
@@ -541,8 +628,23 @@ button.figure svg {
     width: max-content;
   }
 
+  /* Das Panel liegt unten, der Hinweis darf es nicht verdecken. */
+  #ui:has(.panel) .toast {
+    top: calc(84px + env(safe-area-inset-top));
+    bottom: auto;
+  }
+
+  .week {
+    font-size: 15px;
+    line-height: 1.2;
+  }
+
   .sheet {
     padding: 22px 18px;
+  }
+
+  .secondary {
+    margin: 10px 0 0;
   }
 
   .board {
@@ -583,10 +685,47 @@ button.figure svg {
     height: 44px;
   }
 
+  .hud-bottom {
+    gap: 8px;
+    padding-left: max(8px, env(safe-area-inset-left));
+    padding-right: max(8px, env(safe-area-inset-right));
+  }
+
+  .stocks {
+    gap: 9px;
+    padding: 0 12px;
+  }
+
+  .tool {
+    padding: 0 12px;
+  }
+
   .panel {
     top: 8px !important;
+    display: flex;
+    flex-direction: column;
     max-height: calc(100vh - 16px);
     overflow: auto;
+  }
+
+  /* Unfall und Streife zuerst, unten müsste man dafür scrollen. */
+  .panel [data-live] {
+    order: -1;
+    margin: 0 44px 8px 0;
+  }
+
+  .panel [data-live] > :first-child {
+    margin-top: 0;
+  }
+
+  .patrol {
+    gap: 6px;
+    padding: 0 8px;
+    font-size: 14px;
+  }
+
+  .options button:first-child {
+    width: 100%;
   }
 
   .toast {
@@ -597,14 +736,38 @@ button.figure svg {
     padding: 16px 20px;
   }
 
-  .tips {
-    gap: 6px;
-    margin-top: 10px;
-    font-size: 14px;
+  .sheet:has(.tips) {
+    width: min(640px, 100%);
   }
 
-  .primary {
+  .sheet h1 {
+    font-size: 24px;
+  }
+
+  .sheet:has(.tips) p {
+    margin-top: 4px;
+  }
+
+  .tips {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 16px;
+    margin-top: 10px;
+    font-size: 13px;
+    line-height: 1.3;
+  }
+
+  .cards {
+    margin-top: 12px;
+  }
+
+  .primary,
+  .secondary {
     margin-top: 12px;
     height: 44px;
+  }
+
+  .level {
+    min-height: 64px;
+    padding: 8px 12px;
   }
 }

@@ -1,3 +1,4 @@
+import { Accidents } from './accidents';
 import {
   AREA_WEEKS,
   BUILDING_EVERY,
@@ -27,11 +28,12 @@ import {
 import { type Area, type Building, createStartCity, growBuilding, growStreet } from './growth';
 import { defaultControl, shortenGreen } from './junctions';
 import { DIRS, laneBetween, laneOf, type Network, reverse } from './network';
+import { Police } from './police';
 import { type Inventory, type Item, offerRewards, type Reward } from './rewards';
 import { createRng, type Rng } from './rng';
 import { distancesTo, driveOut, findRoute, reachableBuildings } from './routing';
 import { type Car, Traffic } from './traffic';
-import type { Color, Control, LaneId, NodeId, SelectableControl } from './types';
+import type { Color, Control, LaneId, Level, NodeId, SelectableControl } from './types';
 
 export type Reason =
   | 'noStock'
@@ -43,6 +45,9 @@ export type Reason =
   | 'notYours'
   | 'alreadyWide'
   | 'tooTight'
+  | 'noPatrol'
+  | 'alreadyThere'
+  | 'selfRegulated'
   | 'notNow';
 export type Result = { ok: true } | { ok: false; reason: Reason };
 
@@ -106,6 +111,8 @@ export class Game {
   readonly net: Network;
   readonly buildings: Building[];
   readonly traffic: Traffic;
+  readonly police: Police;
+  readonly accidents: Accidents;
   readonly destinations: Destination[] = [];
   readonly inventory: Inventory = { ...START_INVENTORY };
   week = 1;
@@ -133,7 +140,10 @@ export class Game {
   private nextStreet: number = STREET_EVERY / 2;
   private nextDispatch = 0;
 
-  constructor(seed: number) {
+  constructor(
+    seed: number,
+    readonly level: Level = 'normal',
+  ) {
     this.growthRng = createRng(seed);
     this.demandRng = createRng(seed ^ 0x5bd1e995);
     this.rewardRng = createRng(seed ^ 0x2545f491);
@@ -141,6 +151,8 @@ export class Game {
     this.net = start.net;
     this.buildings = [];
     this.traffic = new Traffic(this.net, (n) => this.controlAt(n));
+    this.police = new Police(this.net, this.traffic);
+    this.accidents = new Accidents(this.net, this.traffic, (n) => this.ruleAt(n));
     for (const b of start.buildings) this.moveIn(b);
   }
 
@@ -157,8 +169,22 @@ export class Game {
     return areaOfWeek(this.week);
   }
 
-  controlAt(n: NodeId): Control {
+  /** Alle Streifen, auch die im Einsatz und in der Pause */
+  get patrolCount(): number {
+    return this.inventory.patrol + this.police.busy;
+  }
+
+  /** Feste Regel, die der Spieler gewählt hat oder die von selbst gilt. */
+  ruleAt(n: NodeId): Control {
     return (this.net.isJunction(n) && this.controls.get(n)) || defaultControl(this.net, n);
+  }
+
+  /** Was gerade gilt. Eine Streife winkt, sobald ein Unfall geräumt ist, aber nie im Kreisel. */
+  controlAt(n: NodeId): Control {
+    const rule = this.ruleAt(n);
+    const arm = this.police.wavedArm(n);
+    if (arm === null || rule.kind === 'roundabout' || this.accidents.at(n)) return rule;
+    return { kind: 'police', arm };
   }
 
   isOwnRoad(a: NodeId, b: NodeId): boolean {
@@ -178,11 +204,13 @@ export class Game {
     this.growCity();
     this.createDemand();
     this.dispatchCars();
+    this.inventory.patrol += this.police.step(this.time);
     for (const car of this.traffic.step(DT, this.time)) this.arrive(car);
+    if (this.level === 'rushhour') this.accidents.step(DT, this.time, (n) => this.police.isAt(n));
     this.sendHome();
     this.updateOverflow();
     if (this.status === 'running' && this.weekProgress >= 1) {
-      this.offer = offerRewards(this.week, this.rewardRng);
+      this.offer = offerRewards(this.week, this.rewardRng, this.patrolCount);
       this.status = 'reward';
     }
   }
@@ -222,6 +250,18 @@ export class Game {
     }
     if (!this.exchange(costOf(old), costOf(next))) return fail('noStock');
     this.controls.set(n, next);
+    return OK;
+  }
+
+  /** Schickt eine freie Streife an eine Kreuzung. */
+  sendPatrol(n: NodeId): Result {
+    if (this.status === 'over') return fail('notNow');
+    if (!this.net.isJunction(n)) return fail('notJunction');
+    if (this.police.isAt(n)) return fail('alreadyThere');
+    if (this.ruleAt(n).kind === 'roundabout' && !this.accidents.at(n)) return fail('selfRegulated');
+    if (this.inventory.patrol < 1) return fail('noPatrol');
+    this.inventory.patrol--;
+    this.police.send(n, this.time);
     return OK;
   }
 

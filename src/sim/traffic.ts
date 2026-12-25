@@ -38,6 +38,8 @@ export interface Car {
   granted: NodeId | null;
   /** Regel, unter der es eingefahren ist. */
   grantedBy: Control | null;
+  /** Steht nach einem Unfall, bis geräumt ist. */
+  crashed: boolean;
 }
 
 export type NewCar = Pick<Car, 'id' | 'color' | 'home' | 'dest' | 'phase' | 'route'>;
@@ -45,6 +47,9 @@ export type NewCar = Pick<Car, 'id' | 'color' | 'home' | 'dest' | 'phase' | 'rou
 const PITCH = CAR_LEN + GAP;
 /** Erst ab diesem Unterschied lohnt sich die andere Spur. */
 const TRACK_SWITCH = 2;
+/** So weit muss ein Auto für einen Unfall auf der Kreuzung sein, und so nah das andere davor. */
+const CRASH_FROM = 0.9;
+const CRASH_REACH = 0.12;
 
 function turnBetween(into: LaneId, out: LaneId): 'straight' | 'left' | 'right' {
   const turn = (laneDir(out) - laneDir(into) + 4) % 4;
@@ -62,6 +67,8 @@ interface Request {
 
 export class Traffic {
   readonly cars: Car[] = [];
+  /** Kreuzungen, auf die in diesem Schritt ein Auto gefahren ist, dessen Weg ein anderes kreuzt. */
+  readonly meetings: NodeId[] = [];
   /** Autos je Fahrspur, Schlüssel ist Strecke * 2 + Fahrspur, vorderstes zuerst. */
   private lanes = new Map<number, Car[]>();
   private nextRingCheck = 0;
@@ -109,6 +116,7 @@ export class Traffic {
       stoppedS: 0,
       granted: null,
       grantedBy: null,
+      crashed: false,
     };
     this.cars.push(full);
     this.enterLane(full, lane);
@@ -132,6 +140,33 @@ export class Traffic {
       this.cars.splice(0, this.cars.length, ...this.cars.filter((c) => !gone.has(c)));
     }
     return arrived;
+  }
+
+  /**
+   * Lässt ein Auto mitten auf der Kreuzung und eines, das davor wartet, zusammenstossen.
+   * null, wenn gerade keine zwei Autos auf sich kreuzenden Wegen dort sind.
+   */
+  crashAt(n: NodeId): [Car, Car] | null {
+    const near = this.cars.filter((c) => laneTo(c.route[c.leg]!) === n && c.leg + 1 < c.route.length);
+    const crossing = near.filter((c) => c.granted === n && c.pos >= CRASH_FROM);
+    const waiting = near.filter(
+      (c) => c.granted === null && this.stopLine(c.route[c.leg]!) - c.pos < CRASH_REACH && this.onTrack(c.route[c.leg]!, c.track).find((o) => o.granted !== n) === c,
+    );
+    for (const a of crossing) {
+      const over = this.movementOver(a, n);
+      const b = waiting.find((c) => {
+        const wants = this.movementOver(c, n);
+        return wants.from !== over.from && conflicts(a.grantedBy!, over, wants);
+      });
+      if (!b) continue;
+      for (const car of [a, b]) {
+        car.crashed = true;
+        car.speed = 0;
+        car.waitedS = 0; // Ein Unfall ist kein Stau, den die Notfallregeln auflösen dürfen.
+      }
+      return [a, b];
+    }
+    return null;
   }
 
   /** Neue Wege für alle, etwa nach einer Änderung am Netz. */
@@ -202,6 +237,7 @@ export class Traffic {
   // --- Einfahrten ---
 
   private grantEntries(time: number): void {
+    this.meetings.length = 0;
     const requests = new Map<NodeId, Request[]>();
     const inside = new Map<NodeId, Car[]>();
     for (const car of this.cars) {
@@ -229,6 +265,8 @@ export class Traffic {
         r.car.granted = node;
         r.car.grantedBy = control;
         onNode.push(r.car);
+        const { movement } = r.candidate;
+        if (others.some((o) => conflicts(control, movement, o.movement))) this.meetings.push(node);
         open = open.filter((o) => o !== r);
       }
     }
@@ -239,7 +277,7 @@ export class Traffic {
     const lane = car.route[car.leg]!;
     const node = laneTo(lane);
     const toLine = this.stopLine(lane) - car.pos;
-    if (toLine > APPROACH || car.granted === node || !this.net.isGated(node)) return null;
+    if (car.crashed || toLine > APPROACH || car.granted === node || !this.net.isGated(node)) return null;
     if (this.onTrack(lane, car.track).find((c) => c.granted !== node) !== car) return null;
     car.nextTrack = this.chooseTrack(car);
     return {
@@ -364,6 +402,7 @@ export class Traffic {
   // --- Bewegung ---
 
   private nextSpeed(car: Car, dt: number): number {
+    if (car.crashed) return 0;
     const lane = car.route[car.leg]!;
     const node = laneTo(lane);
     const limit = this.net.isWide(lane) ? WIDE_SPEED : CAR_SPEED;
@@ -436,6 +475,7 @@ export class Traffic {
   }
 
   private trackWaiting(car: Car, dt: number): void {
+    if (car.crashed) return;
     const atLine = this.stopLine(car.route[car.leg]!) - car.pos < 0.05 && car.granted === null;
     car.stoppedS = atLine && car.speed < 0.05 ? car.stoppedS + dt : 0;
     if (car.speed > 0.5) {

@@ -28,5 +28,13 @@ export type SelectableControl =
   | { kind: 'signal'; green: [number, number]; since: number }
   | { kind: 'roundabout' };
 
-/** `driveway` gilt automatisch an Zufahrten und ist nicht wählbar. */
-export type Control = SelectableControl | { kind: 'driveway'; minor: Dir[] };
+/**
+ * Nicht wählbar: `driveway` gilt automatisch an Zufahrten, `police` solange eine Streife winkt.
+ */
+export type Control =
+  | SelectableControl
+  | { kind: 'driveway'; minor: Dir[] }
+  | { kind: 'police'; arm: Dir };
+
+/** In der Rushhour gibt es Unfälle. */
+export type Level = 'normal' | 'rushhour';

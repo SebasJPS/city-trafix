@@ -22,7 +22,7 @@ export interface HudHandlers {
   board(): void;
 }
 
-const STOCK: readonly Item[] = ['stop', 'priority', 'signal', 'roundabout', 'oneWay'];
+const STOCK: readonly Item[] = ['stop', 'priority', 'signal', 'roundabout', 'oneWay', 'patrol'];
 
 const stockItem = (item: Item) =>
   `<span class="stock" title="${ITEM_NAME[item][1]}">${ITEM_ICON[item]}<b data-stock="${item}"></b><span class="sr">${ITEM_NAME[item][1]}</span></span>`;
@@ -82,12 +82,13 @@ export class Hud {
 
   update(game: Game, state: HudState): void {
     const progress = Math.round(game.weekProgress * 200) / 2;
-    const key = JSON.stringify([game.score, game.week, progress, game.inventory, state]);
+    const key = JSON.stringify([game.score, game.week, progress, game.inventory, game.level, state]);
     if (key === this.last) return;
     this.last = key;
     this.set(this.top, 'score', String(game.score));
     this.set(this.top, 'best', String(Math.max(state.best, game.score)));
-    this.set(this.top, 'week', `Woche ${game.week}`);
+    const rush = game.level === 'rushhour' ? 'Rushhour, ' : '';
+    this.set(this.top, 'week', `${rush}Woche ${game.week}`);
     this.top.querySelector<HTMLElement>('[data-hud="progress"]')!.style.width = `${progress}%`;
     for (const item of [...STOCK, 'road', 'widen'] as const) {
       const b = this.bottom.querySelector<HTMLElement>(`[data-stock="${item}"]`)!;

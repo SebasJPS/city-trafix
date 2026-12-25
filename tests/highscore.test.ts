@@ -43,3 +43,12 @@ test('beim Verlassen der Seite wird der laufende Stand gesichert', () => {
   document.dispatchEvent(new Event('visibilitychange'));
   expect(loadHighscore()).toBe(55);
 });
+
+test('jede Stufe hat ihren eigenen Bestwert', () => {
+  saveHighscore(80);
+  saveHighscore(30, 'rushhour');
+  expect([loadHighscore(), loadHighscore('normal'), loadHighscore('rushhour')]).toEqual([80, 80, 30]);
+  saveOnLeave(() => 45, () => 'rushhour');
+  window.dispatchEvent(new Event('pagehide'));
+  expect(loadHighscore('rushhour')).toBe(45);
+});

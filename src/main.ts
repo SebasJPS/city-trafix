@@ -4,22 +4,31 @@ import type { Point } from './render/pose';
 import { Renderer, type Selection } from './render/renderer';
 import { Game, type Result } from './sim/game';
 import { laneFrom, laneTo } from './sim/network';
-import type { LaneId } from './sim/types';
+import type { LaneId, Level } from './sim/types';
 import { showBoard, showGameOver, showReward, showStart } from './ui/dialogs';
 import { loadHighscore, saveHighscore, saveOnLeave } from './ui/highscore';
+import { Hints } from './ui/hints';
 import { Hud, type Tool } from './ui/hud';
 import { attachInput, nearestEdge, TOUCH_REACH } from './ui/input';
 import { JunctionPanel } from './ui/junctionPanel';
 import { type Leaderboard, loadName, LocalLeaderboard, saveName } from './ui/leaderboard';
-import { REASON_TEXT, showToast } from './ui/messages';
+import { hideToast, REASON_TEXT, showToast } from './ui/messages';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#city')!;
 const ui = document.querySelector<HTMLElement>('#ui')!;
 
 const KEY_ZOOM = 1.4;
 
-let game = newGame();
-const leaderboard: Leaderboard = new LocalLeaderboard();
+const newSeed = () => Math.floor(Math.random() * 2 ** 31);
+
+let seed = newSeed();
+/** Hinter der Stufenwahl ist schon die Stadt zu sehen, in der es dann losgeht. */
+let game = new Game(seed);
+let hints = new Hints();
+const leaderboards: Record<Level, Leaderboard> = {
+  normal: new LocalLeaderboard('normal'),
+  rushhour: new LocalLeaderboard('rushhour'),
+};
 let best = loadHighscore();
 let speed: 1 | 3 = 1;
 let paused = false;
@@ -40,15 +49,30 @@ const hud = new Hud(ui, {
   board: openBoard,
 });
 
-function newGame(): Game {
-  return new Game(Math.floor(Math.random() * 2 ** 31));
+/** Beginnt die Partie in der Stadt, die gerade zu sehen ist. */
+function begin(level: Level): void {
+  game = new Game(seed, level);
+  hints = new Hints();
+  best = loadHighscore(level);
+  dialogOpen = false;
+}
+
+/** Baut nach einer Partie eine neue Stadt auf. */
+function nextCity(): void {
+  seed = newSeed();
+  game = new Game(seed, game.level);
+  renderer.resetView();
+  paused = false;
+  speed = 1;
+  selection.tool = null;
 }
 
 async function openBoard(): Promise<void> {
   if (dialogOpen) return;
   dialogOpen = true;
   panel.close();
-  showBoard(ui, await leaderboard.list(), () => (dialogOpen = false));
+  const [normal, rushhour] = await Promise.all([leaderboards.normal.list(), leaderboards.rushhour.list()]);
+  showBoard(ui, { normal, rushhour }, game.level, () => (dialogOpen = false));
 }
 
 function togglePause(): void {
@@ -115,6 +139,7 @@ attachInput(canvas, {
     const wasOpen = panel.node;
     panel.close();
     if (hit.kind === 'junction' && hit.node !== wasOpen) {
+      hideToast(ui); // er läge sonst über dem Panel
       panel.open(game, hit.node, at);
       selection.node = hit.node;
     } else if (hit.kind === 'street') {
@@ -185,9 +210,10 @@ function followStatus(): void {
 }
 
 async function finish(): Promise<void> {
-  const { score, week } = game;
+  const { score, week, level } = game;
+  const leaderboard = leaderboards[level];
   const isRecord = score > best;
-  saveHighscore(score);
+  saveHighscore(score, level);
   best = Math.max(best, score);
   const board = {
     entries: await leaderboard.list(),
@@ -197,13 +223,15 @@ async function finish(): Promise<void> {
       return leaderboard.add({ name, score, week, at: Date.now() });
     },
   };
-  showGameOver(ui, { score, best, isRecord, week }, board, () => {
-    game = newGame();
-    renderer.resetView();
-    paused = false;
-    speed = 1;
-    selection.tool = null;
-    dialogOpen = false;
+  showGameOver(ui, { score, best, isRecord, week }, board, {
+    again() {
+      nextCity();
+      begin(level);
+    },
+    change() {
+      nextCity();
+      showStart(ui, begin);
+    },
   });
 }
 
@@ -220,13 +248,19 @@ function tick(now: number): void {
   loop.speed = paused || dialogOpen || game.status !== 'running' ? 0 : speed;
   loop.frame(now);
   followStatus();
+  panel.update();
+  const hint = hints.next(game);
+  if (hint) showToast(ui, hint);
   hud.update(game, { best, paused, speed, tool: selection.tool, zoomed: renderer.zoomed });
   requestAnimationFrame(tick);
 }
 
-saveOnLeave(() => game.score);
+saveOnLeave(
+  () => game.score,
+  () => game.level,
+);
 dialogOpen = true;
-showStart(ui, () => (dialogOpen = false));
+showStart(ui, begin);
 requestAnimationFrame(tick);
 
 if (import.meta.env.DEV) {

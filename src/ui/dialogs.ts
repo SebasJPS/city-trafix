@@ -1,9 +1,10 @@
 import type { Item, Reward } from '../sim/rewards';
+import type { Level } from '../sim/types';
 import { ITEM_ICON } from './icons';
 import { cleanName, type Entry, NAME_MAX, rankOf } from './leaderboard';
-import { ITEM_NAME } from './messages';
+import { ITEM_NAME, LEVEL_NAME } from './messages';
 
-/** Zeigt einen Dialog, der sich nach der ersten Auswahl schliesst. Formulare darin schliessen ihn nicht. */
+/** Zeigt einen Dialog, der sich nach der ersten Auswahl schliesst. Formulare und Reiter schliessen ihn nicht. */
 function showDialog(
   root: HTMLElement,
   html: string,
@@ -16,7 +17,7 @@ function showDialog(
   el.innerHTML = `<div class="sheet" tabindex="-1">${html}</div>`;
   let picked = false;
   el.addEventListener('click', (e) => {
-    const button = (e.target as Element).closest<HTMLButtonElement>('button:not([type="submit"])');
+    const button = (e.target as Element).closest<HTMLButtonElement>('button:not([type="submit"], [data-tab])');
     if (!button || picked) return;
     picked = true;
     el.remove();
@@ -28,7 +29,15 @@ function showDialog(
   return el;
 }
 
-export function showStart(root: HTMLElement, onStart: () => void): void {
+const LEVEL_TEXT: Record<Level, string> = {
+  normal: 'Regle den wachsenden Verkehr.',
+  rushhour: 'Dazu kracht es an Kreuzungen ohne klare Regel.',
+};
+
+export function showStart(root: HTMLElement, onStart: (level: Level) => void): void {
+  const levels = (['normal', 'rushhour'] as const)
+    .map((l) => `<button class="card level" data-level="${l}"><b>${LEVEL_NAME[l]}</b><span>${LEVEL_TEXT[l]}</span></button>`)
+    .join('');
   showDialog(
     root,
     `<h1>City Trafix</h1>
@@ -37,9 +46,10 @@ export function showStart(root: HTMLElement, onStart: () => void): void {
       <li>${ITEM_ICON.signal}<span><b>Tippe auf eine Kreuzung</b> und wähle Stopp, Vorfahrt, Ampel oder Kreisel.</span></li>
       <li>${ITEM_ICON.oneWay}<span><b>Tippe auf eine Strasse</b>, um sie zur Einbahn zu machen. Nochmals tippen dreht sie um.</span></li>
       <li>${ITEM_ICON.stop}<span><b>Behalte die Ziele im Blick.</b> Warten zu viele Fahrten zu lange, ist das Spiel vorbei.</span></li>
+      <li>${ITEM_ICON.patrol}<span><b>Schick deine Streife</b> an eine Kreuzung. Sie winkt eine Weile die längste Kolonne durch.</span></li>
     </ul>
-    <button class="primary" data-action="start">Los geht’s</button>`,
-    onStart,
+    <div class="cards">${levels}</div>`,
+    (button) => onStart(button.dataset.level as Level),
   );
 }
 
@@ -81,7 +91,7 @@ export function showGameOver(
   root: HTMLElement,
   result: GameResult,
   board: GameOverBoard,
-  onAgain: () => void,
+  on: { again(): void; change(): void },
 ): void {
   const rank = rankOf(board.entries, result.score);
   const form = `<form class="enter">
@@ -96,8 +106,9 @@ export function showGameOver(
     <p class="final"><b>${result.score}</b> Fahrten</p>
     <p>${result.isRecord ? 'Neuer Bestwert!' : `Bestwert: ${result.best}`}</p>
     <div data-board>${rank === null ? boardTable(board.entries) : form}</div>
-    <button class="primary" data-action="again">Nochmals spielen</button>`,
-    onAgain,
+    <button class="primary" data-action="again">Nochmals spielen</button>
+    <button class="secondary" data-action="change">Stufe wechseln</button>`,
+    (button) => (button.dataset.action === 'change' ? on.change() : on.again()),
   );
   const input = dialog.querySelector('input');
   if (!input) return;
@@ -115,14 +126,33 @@ export function showGameOver(
   });
 }
 
-export function showBoard(root: HTMLElement, entries: readonly Entry[], onClose: () => void): void {
-  showDialog(
+/** Bestenlisten beider Stufen, `level` ist zuerst zu sehen. */
+export function showBoard(
+  root: HTMLElement,
+  boards: Record<Level, readonly Entry[]>,
+  level: Level,
+  onClose: () => void,
+): void {
+  const tabs = (['normal', 'rushhour'] as const)
+    .map((l) => `<button data-tab="${l}">${LEVEL_NAME[l]}</button>`)
+    .join('');
+  const dialog = showDialog(
     root,
     `<h2>Bestenliste</h2>
-    ${boardTable(entries) || '<p>Noch keine Einträge. Spiel eine Partie zu Ende, um hier zu stehen.</p>'}
+    <div class="tabs" role="group" aria-label="Stufe">${tabs}</div>
+    <div data-board></div>
     <button class="primary" data-action="close">Schliessen</button>`,
     onClose,
   );
+  const show = (shown: Level) => {
+    dialog.querySelector('[data-board]')!.innerHTML =
+      boardTable(boards[shown]) || '<p>Noch keine Einträge. Spiel eine Partie zu Ende, um hier zu stehen.</p>';
+    for (const tab of dialog.querySelectorAll<HTMLElement>('[data-tab]')) {
+      tab.setAttribute('aria-pressed', String(tab.dataset.tab === shown));
+      tab.onclick = () => show(tab.dataset.tab as Level);
+    }
+  };
+  show(level);
 }
 
 const DATE = new Intl.DateTimeFormat('de-CH', { day: '2-digit', month: '2-digit', year: '2-digit' });

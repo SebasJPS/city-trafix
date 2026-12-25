@@ -1,4 +1,4 @@
-import { CAR_LEN, GRID_H, GRID_W, PIN_LIMIT } from '../sim/config';
+import { ACCIDENT_S, CAR_LEN, GRID_H, GRID_W, PIN_LIMIT } from '../sim/config';
 import type { Game } from '../sim/game';
 import type { Area, Building } from '../sim/growth';
 import { signalShows } from '../sim/junctions';
@@ -112,6 +112,7 @@ export class Renderer {
     this.drawOneWays(game.net);
     this.drawControls(game);
     this.drawCars(game, lag);
+    this.drawIncidents(game, lag);
     for (const b of game.buildings) if (b.kind === 'house') this.drawHouse(b);
     for (const d of game.destinations) this.drawDestination(d.building, d.pins, d.overflow, game.time);
     if (this.chosen) {
@@ -150,10 +151,17 @@ export class Renderer {
       : base;
   }
 
-  /** Pfeile am Bildrand zu Zielen, die ausserhalb des Bildes überlaufen. */
+  /** Pfeile am Bildrand zu Unfällen und überlaufenden Zielen ausserhalb des Bildes. */
   private drawEdgeMarkers(game: Game): void {
     const { ctx } = this;
     const view = { w: this.width, h: this.height, insets: this.insets };
+    for (const n of game.accidents.active.keys()) {
+      const m = edgeMarker(this.camera, centerOf(n), view);
+      if (!m) continue;
+      this.polygon({ x: m.x + Math.cos(m.angle) * 20, y: m.y + Math.sin(m.angle) * 20 }, 3, 9, INK, m.angle);
+      this.dot(m, 17, ROAD);
+      this.burst(m, 14);
+    }
     for (const { building, overflow } of game.destinations) {
       const m = overflow > 0 ? edgeMarker(this.camera, centerOf(building.node), view) : null;
       if (!m) continue;
@@ -302,12 +310,16 @@ export class Renderer {
   }
 
   private drawArrow(from: Point, d: Dir): void {
+    this.arrowHead({ x: from.x + DX[d] / 2, y: from.y + DY[d] / 2 }, d, '#5b7f95');
+  }
+
+  private arrowHead(at: Point, d: Dir, color: string): void {
     const { ctx } = this;
     ctx.save();
-    ctx.translate(from.x + DX[d] / 2, from.y + DY[d] / 2);
+    ctx.translate(at.x, at.y);
     ctx.rotate(((d - 1) * Math.PI) / 2);
     const p = new Path2D('M-0.1 -0.13 L0.08 0 L-0.1 0.13');
-    this.stroke(p, '#5b7f95', 0.07);
+    this.stroke(p, color, 0.07);
     ctx.restore();
   }
 
@@ -327,6 +339,12 @@ export class Renderer {
       this.dot(o, net.hasWideArm(n) ? 0.62 : 0.5, ROAD);
       this.dot(o, 0.16, ROAD_EDGE);
       this.dot({ x: o.x, y: o.y - 0.02 }, 0.13, '#a8c39a');
+      return;
+    }
+    if (c.kind === 'police') {
+      const { a, b } = this.stopLine(net, n, c.arm);
+      this.line(a, b, SIGNAL.green, 0.1);
+      this.arrowHead({ x: o.x + DX[c.arm] * 0.16, y: o.y + DY[c.arm] * 0.16 }, opposite(c.arm), SIGNAL.green);
       return;
     }
     if (c.kind === 'rightOfWay' && c.stops.length === 0) {
@@ -388,6 +406,74 @@ export class Renderer {
       ctx.lineTo(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r);
     }
     ctx.fill();
+  }
+
+  // --- Unfälle und Polizei ---
+
+  /** Warnzeichen, Unfälle und Streifen, über den Autos, damit sie im Stau nicht verschwinden. */
+  private drawIncidents(game: Game, lag: number): void {
+    for (const n of ALL_NODES) {
+      if (!game.net.isJunction(n)) continue;
+      const o = centerOf(n);
+      const accident = game.accidents.at(n);
+      if (accident) {
+        const [a, b] = [carPose(game.net, accident.cars[0], lag), carPose(game.net, accident.cars[1], lag)];
+        this.countdown(o, accident.left / ACCIDENT_S);
+        this.burst({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, 0.24);
+      } else if (game.accidents.isDangerous(n)) {
+        this.warningSign({ x: o.x + 0.52, y: o.y - 0.52 }, 0.32 + 0.025 * Math.sin(game.time * 5));
+      }
+      if (game.police.isAt(n)) this.policeCar({ x: o.x - 0.5, y: o.y + 0.52 }, game.time);
+    }
+  }
+
+  private countdown(o: Point, share: number): void {
+    const { ctx } = this;
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 0.08;
+    ctx.beginPath();
+    ctx.arc(o.x, o.y, 0.72, 0, 2 * Math.PI);
+    ctx.strokeStyle = 'rgba(51,48,43,0.14)';
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(o.x, o.y, 0.72, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * share);
+    ctx.strokeStyle = INK;
+    ctx.stroke();
+  }
+
+  private burst(p: Point, r: number): void {
+    const { ctx } = this;
+    for (const [size, color] of [
+      [r, SIGNAL.red],
+      [r * 0.55, SIGNAL.yellow],
+    ] as const) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      for (let i = 0; i < 16; i++) {
+        const a = (i * Math.PI) / 8;
+        const reach = i % 2 === 0 ? size : size * 0.6;
+        ctx.lineTo(p.x + Math.cos(a) * reach, p.y + Math.sin(a) * reach);
+      }
+      ctx.fill();
+    }
+  }
+
+  private warningSign(p: Point, r: number): void {
+    this.polygon(p, 3, r * 1.3, ROAD, -Math.PI / 2);
+    this.polygon(p, 3, r * 1.08, SIGNAL.red, -Math.PI / 2);
+    this.polygon(p, 3, r * 0.7, ROAD, -Math.PI / 2);
+    this.box(p.x - r * 0.07, p.y - r * 0.36, r * 0.14, r * 0.38, r * 0.05, INK);
+    this.dot({ x: p.x, y: p.y + r * 0.18 }, r * 0.09, INK);
+  }
+
+  private policeCar(p: Point, time: number): void {
+    this.box(p.x - 0.24, p.y - 0.12, 0.48, 0.28, 0.08, 'rgba(90,75,50,0.25)');
+    this.box(p.x - 0.24, p.y - 0.14, 0.48, 0.28, 0.08, INK);
+    this.box(p.x - 0.215, p.y - 0.115, 0.43, 0.23, 0.06, ROAD);
+    this.box(p.x - 0.215, p.y - 0.035, 0.43, 0.07, 0, PAINT.blue);
+    const left = Math.floor(time * 2) % 2 === 0;
+    this.box(p.x - 0.05, p.y - 0.12, 0.1, 0.12, 0.02, left ? SIGNAL.red : PAINT_DARK.red);
+    this.box(p.x - 0.05, p.y, 0.1, 0.12, 0.02, left ? PAINT_DARK.blue : PAINT.blue);
   }
 
   // --- Autos und Gebäude ---

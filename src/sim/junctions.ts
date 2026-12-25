@@ -68,6 +68,8 @@ function isMinor(c: Control, arm: Dir): boolean {
       return !c.main.includes(arm);
     case 'driveway':
       return c.minor.includes(arm);
+    case 'police':
+      return arm !== c.arm;
     default:
       return false;
   }

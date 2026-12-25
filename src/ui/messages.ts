@@ -1,5 +1,6 @@
 import type { Reason } from '../sim/game';
 import type { Item } from '../sim/rewards';
+import type { Level } from '../sim/types';
 
 export const REASON_TEXT: Record<Reason, string> = {
   noStock: 'Davon hast du gerade keine mehr.',
@@ -11,6 +12,9 @@ export const REASON_TEXT: Record<Reason, string> = {
   notYours: 'Nur eigene Strassenstücke lassen sich entfernen.',
   alreadyWide: 'Diese Strasse ist schon breit.',
   tooTight: 'Hier ist zu wenig Platz zwischen den Kreuzungen.',
+  noPatrol: 'Gerade ist keine Streife bereit.',
+  alreadyThere: 'Hier ist schon eine Streife.',
+  selfRegulated: 'Im Kreisel gibt es für eine Streife nichts zu regeln.',
   notNow: 'Das geht gerade nicht.',
 };
 
@@ -23,7 +27,10 @@ export const ITEM_NAME: Record<Item, [string, string]> = {
   oneWay: ['Einbahn', 'Einbahnen'],
   road: ['Strassenstück', 'Strassenstücke'],
   widen: ['Strassenausbau', 'Strassenausbauten'],
+  patrol: ['Streife', 'Streifen'],
 };
+
+export const LEVEL_NAME: Record<Level, string> = { normal: 'Normal', rushhour: 'Rushhour' };
 
 let hideTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -40,4 +47,8 @@ export function showToast(root: HTMLElement, text: string): void {
   toast.classList.add('visible');
   clearTimeout(hideTimer);
   hideTimer = setTimeout(() => toast.classList.remove('visible'), 2600);
+}
+
+export function hideToast(root: HTMLElement): void {
+  root.querySelector('.toast')?.classList.remove('visible');
 }

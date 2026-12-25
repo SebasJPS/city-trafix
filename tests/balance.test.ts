@@ -6,6 +6,7 @@ import { defaultControl } from '../src/sim/junctions';
 import { laneOf, laneTo, reverse } from '../src/sim/network';
 import { createRng } from '../src/sim/rng';
 import { Traffic } from '../src/sim/traffic';
+import type { Level } from '../src/sim/types';
 import { autoPlay } from './helpers/autoPlayer';
 import { junctionsOf } from './helpers/play';
 import { assertNoOverlap, spawn } from './helpers/traffic';
@@ -13,8 +14,8 @@ import { assertNoOverlap, spawn } from './helpers/traffic';
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const MAX_S = 20 * 60;
 
-function survive(seed: number, act: (g: Game) => void): number {
-  const g = new Game(seed);
+function survive(seed: number, act: (g: Game) => void, level: Level = 'normal'): number {
+  const g = new Game(seed, level);
   while (g.status !== 'over' && g.time < MAX_S) {
     act(g);
     g.step();
@@ -51,14 +52,34 @@ function widenOnly(): (g: Game) => void {
   };
 }
 
+const idlePlayer = (g: Game) => void (g.status === 'reward' && g.chooseReward(0));
+
+/** Regelt nichts, schickt aber jede freie Streife zu Unfällen, Warnungen oder der längsten Wartezeit. */
+function policeOnly(g: Game): void {
+  idlePlayer(g);
+  if (g.status !== 'running' || g.inventory.patrol < 1 || Math.round(g.time / DT) % 30 !== 0) return;
+  const waiting = (n: number) =>
+    g.net.streetArms(n).reduce<number>((s, d) => s + g.traffic.carsOnLane(reverse(laneOf(n, d))).reduce((t, c) => t + c.waitedS, 0), 0);
+  const worth = (n: number) =>
+    n < 0 ? 0 : (g.accidents.at(n) ? 2000 : g.accidents.isDangerous(n) ? 1000 : 0) + waiting(n);
+  const n = junctionsOf(g).reduce((a, b) => (worth(b) > worth(a) ? b : a), -1);
+  if (n >= 0 && worth(n) > 20) g.sendPatrol(n);
+}
+
 describe('Balance über 10 Startwerte', () => {
   let idle: number[];
   let ruled: number[];
   let widened: number[];
+  let rush: Record<'idle' | 'police' | 'ruled', number[]>;
   beforeAll(() => {
-    idle = SEEDS.map((s) => survive(s, (g) => void (g.status === 'reward' && g.chooseReward(0))));
+    idle = SEEDS.map((s) => survive(s, idlePlayer));
     ruled = SEEDS.map((s) => survive(s, autoPlay));
     widened = SEEDS.map((s) => survive(s, widenOnly()));
+    rush = {
+      idle: SEEDS.map((s) => survive(s, idlePlayer, 'rushhour')),
+      police: SEEDS.map((s) => survive(s, policeOnly, 'rushhour')),
+      ruled: SEEDS.map((s) => survive(s, autoPlay, 'rushhour')),
+    };
   }, 180_000);
 
   test('Regeln lohnen sich', () => {
@@ -68,6 +89,17 @@ describe('Balance über 10 Startwerte', () => {
   test('Ausbauen hilft, ersetzt aber keine Regeln', () => {
     expect(mean(widened)).toBeGreaterThan(1.1 * mean(idle));
     expect(mean(widened)).toBeLessThan(mean(ruled));
+  });
+
+  test('Rushhour ist schwerer, Regeln lohnen sich dort erst recht', () => {
+    expect(mean(rush.idle)).toBeLessThan(0.95 * mean(idle));
+    expect(mean(rush.ruled)).toBeGreaterThan(1.3 * mean(rush.idle));
+    expect(Math.min(...rush.idle)).toBeGreaterThan(120);
+  });
+
+  test('die Polizei hilft, ersetzt aber keine Regeln', () => {
+    expect(mean(rush.police)).toBeGreaterThan(1.05 * mean(rush.idle));
+    expect(mean(rush.police)).toBeLessThan(0.9 * mean(rush.ruled));
   });
 
   test('Einstieg ist fair', () => {

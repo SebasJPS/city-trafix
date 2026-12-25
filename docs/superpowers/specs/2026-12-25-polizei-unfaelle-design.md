@@ -37,3 +37,10 @@ Gewählt: **eigene Stufe**.
 ## Was es nicht werden darf
 
 Kein Unfall ohne Vorwarnung, und die Polizei ersetzt keine festen Regeln.
+
+## Umsetzung
+
+- **Risiko ohne Zufall:** Jede Fahrt auf eine Kreuzung, deren Weg ein wartendes Auto kreuzt, erhöht das Risiko dieser Kreuzung, mit der Zeit sinkt es wieder. Feste Regeln zählen nur 5 bis 15 % davon. Ab der Hälfte steht das Warnzeichen, frühestens 12 Sekunden danach kracht es.
+- **Unfall:** Ein Auto steht mitten auf der Kreuzung, das zweite davor. Alle Wege, die sie kreuzen, sind gesperrt. Ohne Regel fährt auf schmalen Strassen niemand mehr, auf Hauptstrassen fahren die übrigen Spuren weiter.
+- **Streife:** 30 Sekunden Einsatz, 40 Sekunden Pause. Sie räumt zuerst und winkt danach. Im Kreisel winkt sie nicht. Die zweite gibt es ab Woche 3.
+- **Gemessen** (64 Städte, mittlere Spieldauer): ohne Eingriffe normal 402 s, Rushhour 341 s, Rushhour mit Streife 396 s. Automatischer Spieler mit Regeln: normal 592 s, Rushhour 555 s, mit Streife 594 s.
