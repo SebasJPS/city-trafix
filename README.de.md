@@ -4,7 +4,7 @@
 
 [English](README.md) · **Deutsch**
 
-Ein Verkehrsspiel für den Browser. Die Stadt wächst von selbst, du regelst den Verkehr. Das Spiel endet, wenn an einem Ziel zu viele Fahrten zu lange warten.
+Ein Verkehrsspiel für den Browser. Die Stadt wächst von selbst, du regelst den Verkehr. Halte ihn acht Wochen lang am Laufen und hol dir bis zu drei Sterne. Das Spiel endet vorzeitig, wenn an einem Ziel zu viele Fahrten zu lange warten.
 
 **[Jetzt spielen](https://sebasjps.github.io/city-trafix/)**
 
@@ -32,7 +32,17 @@ Beim Start wählst du die Stufe:
 - **Normal**: Du regelst den wachsenden Verkehr.
 - **Rushhour**: Treffen an einer Kreuzung ohne klare Regel viele Autos aufeinander, steigt die Unfallgefahr. Zuerst erscheint ein Warnzeichen, dann kracht es und die Kreuzung ist 20 Sekunden lang blockiert, auf Hauptstrassen nur zum Teil. Ampel, Vorfahrt, Stopp und Kreisel senken die Gefahr deutlich, eine Streife räumt dreimal so schnell.
 
-Umbauen geht auch in der Pause. Nach jeder Woche wählst du eine von zwei Belohnungen. Der Bestwert bleibt in deinem Browser gespeichert.
+Umbauen geht auch in der Pause. Nach jeder Woche wählst du eine von zwei Belohnungen.
+
+## Ziel
+
+Nach acht Wochen ist die Stadt geschafft. Je einen Stern gibt es dafür:
+
+- acht Wochen durchgehalten
+- nie eine überfüllte Warteleiste
+- sechs Wochenaufträge erfüllt
+
+Ab Woche 2 gibt es jede Woche einen Auftrag, zum Beispiel «Bad: nie mehr als 4 Wartende» oder «Keine Streife schicken». Aufträge sind freiwillig: Verpassen kostet nichts, Erfüllen bringt zusätzliches Material. Nach den acht Wochen kannst du endlos weiterspielen, deine Fahrten zählen für die Bestenliste. Sterne und Bestwert bleiben in deinem Browser gespeichert.
 
 ## Entwicklung
 

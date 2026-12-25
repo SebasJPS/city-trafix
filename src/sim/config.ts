@@ -71,6 +71,18 @@ export const REWARDS = [
   { widen: 2 },
   { patrol: 1, stop: 2 },
 ];
+/** Nach so vielen Wochen ist die Stadt geschafft. */
+export const GOAL_WEEKS = 8;
+/** So viele geschaffte Aufträge braucht es bis dahin für einen Stern, möglich ist einer weniger als Wochen. */
+export const STAR_ORDERS = 6;
+
+/** Wochenauftrag: so viele Wartende an allen Zielen erlaubt er mindestens, später einen weniger als Wochen. */
+export const CALM_ALL_MIN = 3;
+/** So lange darf ein Auto in einem Auftrag höchstens stehen, vor und ab Woche 6. */
+export const PATIENCE_S = [4, 6] as const;
+/** Lohn für einen geschafften Auftrag */
+export const ORDER_BONUS = [{ signal: 1 }, { roundabout: 1 }, { priority: 2 }, { oneWay: 2 }, { widen: 1 }, { road: 3 }];
+
 /** Eine zweite Streife gibt es ab dieser Woche, mehr als so viele nie. */
 export const PATROL_FROM_WEEK = 3;
 export const PATROL_MAX = 2;

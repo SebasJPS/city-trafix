@@ -2,11 +2,12 @@ import { Loop } from './loop';
 import { toWorld } from './render/camera';
 import type { Point } from './render/pose';
 import { Renderer, type Selection } from './render/renderer';
+import { GOAL_WEEKS } from './sim/config';
 import { Game, type Result } from './sim/game';
 import { laneFrom, laneTo } from './sim/network';
 import type { LaneId, Level } from './sim/types';
 import { Boards } from './ui/boards';
-import { showBoard, showGameOver, showReward, showStart } from './ui/dialogs';
+import { showBoard, showGameOver, showReward, showStart, showWon } from './ui/dialogs';
 import { loadHighscore, saveHighscore, saveOnLeave } from './ui/highscore';
 import { Hints } from './ui/hints';
 import { Hud, type Tool } from './ui/hud';
@@ -16,6 +17,7 @@ import { JunctionPanel } from './ui/junctionPanel';
 import { loadName, LocalLeaderboard, saveName } from './ui/leaderboard';
 import { hideToast, showToast } from './ui/messages';
 import { OnlineLeaderboard } from './ui/online';
+import { loadStars, saveStars } from './ui/stars';
 
 setLang(chooseLang(location.search, navigator.languages));
 
@@ -189,7 +191,7 @@ function layout(): void {
   const compact = window.innerHeight <= 480;
   const narrow = window.innerWidth <= 620;
   const below = narrow ? 124 : 88;
-  renderer.insets = compact ? { top: 48, bottom: 56 } : { top: 72, bottom: below };
+  renderer.insets = compact ? { top: 48, bottom: 56 } : { top: 112, bottom: below };
   renderer.resize();
 }
 window.addEventListener('resize', () => {
@@ -203,18 +205,32 @@ function followStatus(): void {
   if (dialogOpen || game.status === 'running') return;
   dialogOpen = true;
   panel.close();
-  if (game.status === 'reward') {
-    showReward(ui, game.week, game.offer!, (i) => {
-      game.chooseReward(i);
-      dialogOpen = false;
-    });
-    return;
-  }
-  finish();
+  if (game.status === 'over') finish(false);
+  else if (game.week === GOAL_WEEKS) celebrate();
+  else offerReward();
 }
 
-function finish(): void {
-  const { score, week, level } = game;
+function offerReward(): void {
+  const { week, order, nextOrder } = game;
+  showReward(ui, { week, offer: game.offer!, order, nextOrder }, (i) => {
+    game.chooseReward(i);
+    dialogOpen = false;
+  });
+}
+
+/** Das Ziel ist erreicht. */
+function celebrate(): void {
+  saveStars(game.level, game.stars);
+  showWon(ui, game, { more: offerReward, stop: () => finish(true) });
+}
+
+function chooseLevel(): void {
+  showStart(ui, { normal: loadStars('normal'), rushhour: loadStars('rushhour') }, begin);
+}
+
+/** `stopped`: nach dem Ziel freiwillig beendet */
+function finish(stopped: boolean): void {
+  const { score, week, level, stars } = game;
   const isRecord = score > best;
   saveHighscore(score, level);
   best = Math.max(best, score);
@@ -226,14 +242,14 @@ function finish(): void {
       return boards[level].enter(name, score, week);
     },
   };
-  showGameOver(ui, { score, best, isRecord, week }, board, {
+  showGameOver(ui, { score, best, isRecord, week, stars, stopped }, board, {
     again() {
       nextCity();
       begin(level);
     },
     change() {
       nextCity();
-      showStart(ui, begin);
+      chooseLevel();
     },
   });
 }
@@ -252,7 +268,7 @@ function tick(now: number): void {
   loop.frame(now);
   followStatus();
   panel.update();
-  const hint = hints.next(game);
+  const hint = dialogOpen ? null : hints.next(game);
   if (hint) showToast(ui, hint);
   hud.update(game, { best, paused, speed, tool: selection.tool, zoomed: renderer.zoomed });
   requestAnimationFrame(tick);
@@ -263,7 +279,7 @@ saveOnLeave(
   () => game.level,
 );
 dialogOpen = true;
-showStart(ui, begin);
+chooseLevel();
 requestAnimationFrame(tick);
 
 if (import.meta.env.DEV) {

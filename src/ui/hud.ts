@@ -1,7 +1,8 @@
 import type { Game } from '../sim/game';
+import { progressOf } from '../sim/orders';
 import type { Item } from '../sim/rewards';
-import { t } from './i18n';
-import { FAST_ICON, ITEM_ICON, OVERVIEW_ICON, PAUSE_ICON, PLAY_ICON, TROPHY_ICON } from './icons';
+import { orderText, t } from './i18n';
+import { CLOSE_ICON, FAST_ICON, FLAG_ICON, ITEM_ICON, OVERVIEW_ICON, PAUSE_ICON, PLAY_ICON, TROPHY_ICON } from './icons';
 
 /** Werkzeuge, die das Tippen auf die Karte umschalten */
 export type Tool = 'road' | 'widen';
@@ -30,11 +31,22 @@ const stockItem = (item: Item) =>
 const toolButton = (tool: Tool) =>
   `<button class="tool" data-action="${tool}" aria-pressed="false" title="${t().tool[tool]}">${ITEM_ICON[tool]}<b data-stock="${tool}"></b><span class="sr">${t().tool[tool]}</span></button>`;
 
+/** Auftrag der Woche mit seinem Stand, leer ohne Auftrag */
+function orderHtml(game: Game): string {
+  if (!game.order) return '';
+  const { goal, state } = game.order;
+  const { now, limit } = progressOf(goal, game.weekStats);
+  const count = limit === 0 ? '' : `${Math.floor(now)}/${limit}${goal.kind === 'patience' ? ' s' : ''}`;
+  const failed = state === 'failed';
+  return `${failed ? CLOSE_ICON : FLAG_ICON}<span>${orderText(goal)}</span><b>${failed ? t().order.missed : count}</b>`;
+}
+
 /** Leisten oben und unten. Schreibt nur ins Dokument, wenn sich etwas geändert hat. */
 export class Hud {
   private readonly top = document.createElement('header');
   private readonly bottom = document.createElement('footer');
   private readonly overview = document.createElement('button');
+  private readonly order = document.createElement('div');
   private last = '';
 
   constructor(root: HTMLElement, on: HudHandlers) {
@@ -68,7 +80,9 @@ export class Hud {
       this.overview.blur();
       on.overview();
     });
-    root.append(this.top, this.bottom, this.overview);
+    this.order.className = 'order';
+    this.order.hidden = true;
+    root.append(this.top, this.bottom, this.overview, this.order);
     this.bottom.addEventListener('click', (e) => {
       const button = (e.target as Element).closest<HTMLButtonElement>('[data-action]');
       if (!button) return;
@@ -83,9 +97,13 @@ export class Hud {
 
   update(game: Game, state: HudState): void {
     const progress = Math.round(game.weekProgress * 200) / 2;
-    const key = JSON.stringify([game.score, game.week, progress, game.inventory, game.level, state]);
+    const order = orderHtml(game);
+    const key = JSON.stringify([order, game.score, game.week, progress, game.inventory, game.level, state]);
     if (key === this.last) return;
     this.last = key;
+    this.order.hidden = order === '';
+    this.order.innerHTML = order;
+    this.order.classList.toggle('failed', game.order?.state === 'failed');
     this.set(this.top, 'score', String(game.score));
     this.set(this.top, 'best', String(Math.max(state.best, game.score)));
     this.set(this.top, 'week', t().hud.week(game.week, game.level));

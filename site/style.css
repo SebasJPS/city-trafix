@@ -33,7 +33,7 @@ header::before {
   position: absolute;
   z-index: -1;
   inset: 0 calc(50% - 50vw) -220px;
-  background: repeating-conic-gradient(#79c25b 0 25%, #73bb56 0 50%) 50% 0 / 96px 96px;
+  background: #b7d8a0;
 }
 
 .top {
@@ -85,7 +85,6 @@ a:focus-visible {
   padding: 16px 32px;
   border-radius: 18px;
   background: #cf3526;
-  box-shadow: 0 4px 0 #96231a;
   color: #fff;
   font-size: 20px;
   font-weight: 700;
@@ -106,7 +105,6 @@ a:focus-visible {
   height: auto;
   border: 6px solid #fff8ea;
   border-radius: 24px;
-  box-shadow: 0 4px 0 #b98548;
 }
 
 .how {
@@ -140,7 +138,6 @@ h2 {
   padding: 24px 28px;
   border-radius: 24px;
   background: #f1e2c4;
-  box-shadow: 0 4px 0 #b98548;
 }
 
 .coffee p {

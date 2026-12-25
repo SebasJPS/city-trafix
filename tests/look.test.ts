@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { plantsAt } from '../src/render/scenery';
+import { bushAt } from '../src/render/scenery';
 import { waiting } from '../src/render/waiting';
 import { PIN_LIMIT } from '../src/sim/config';
 import { laneBetween, Network, nodeAt } from '../src/sim/network';
@@ -23,28 +23,22 @@ describe('Warteleiste', () => {
   });
 });
 
-describe('Bepflanzung', () => {
+describe('Büsche', () => {
   const cells = Array.from({ length: 1600 }, (_, i) => [(i % 40) - 4, Math.floor(i / 40) - 8] as const);
+  const bushes = cells.map(([x, y]) => ({ x, y, bush: bushAt(x, y) }));
 
   test('jedes Feld sieht immer gleich aus', () => {
-    for (const [x, y] of cells) expect(plantsAt(x, y, true)).toEqual(plantsAt(x, y, true));
+    for (const { x, y, bush } of bushes) expect(bushAt(x, y)).toEqual(bush);
   });
 
-  test('nichts ragt auf die Strasse im Nachbarfeld', () => {
-    for (const [x, y] of cells) {
-      for (const p of plantsAt(x, y, true)) {
-        expect(p.x - p.r).toBeGreaterThanOrEqual(x);
-        expect(p.x + p.r).toBeLessThanOrEqual(x + 1);
-        expect(p.y - p.r * 1.3).toBeGreaterThanOrEqual(y);
-        expect(p.y + p.r).toBeLessThanOrEqual(y + 1);
-      }
+  test('es sind wenige, und keiner ragt auf die Strasse im Nachbarfeld', () => {
+    const grown = bushes.filter((c) => c.bush);
+    expect(grown.length).toBeGreaterThan(40);
+    expect(grown.length).toBeLessThan(200);
+    for (const { x, y, bush } of grown) {
+      const { x: cx, y: cy, r } = bush!;
+      expect([cx - r >= x, cx + r <= x + 1, cy - r >= y, cy + r <= y + 1]).toEqual([true, true, true, true]);
     }
-  });
-
-  test('Teiche gibt es nur auf offenem Land', () => {
-    const kinds = (open: boolean) => new Set(cells.flatMap(([x, y]) => plantsAt(x, y, open).map((p) => p.kind)));
-    expect(kinds(true)).toEqual(new Set(['tree', 'flower', 'pond']));
-    expect(kinds(false)).toEqual(new Set(['tree', 'flower']));
   });
 });
 

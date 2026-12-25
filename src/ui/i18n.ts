@@ -1,6 +1,8 @@
+import { GOAL_WEEKS, STAR_ORDERS } from '../sim/config';
 import type { Reason } from '../sim/game';
+import type { OrderGoal } from '../sim/orders';
 import type { Item } from '../sim/rewards';
-import type { Level } from '../sim/types';
+import type { Color, Level } from '../sim/types';
 import { read, write } from './storage';
 
 export type Lang = 'de' | 'en';
@@ -23,7 +25,7 @@ interface Texts {
     goals: string;
     patrol: string;
   };
-  hint: { warning: string; accident: string };
+  hint: { warning: string; accident: string; missed: string };
   tool: { road: string; widen: string };
   toolHint: { road: string; widen: string };
   hud: {
@@ -51,6 +53,27 @@ interface Texts {
     patrolReady(seconds: number): string;
   };
   reward: { title(week: number): string; question: string };
+  goal: {
+    title: string;
+    text: string;
+    stars(count: number): string;
+    done: string;
+    neverFull: string;
+    orders(count: number): string;
+    more: string;
+    stop: string;
+    /** Bei einer Partie, die nach dem Ziel freiwillig endet */
+    stopped: string;
+  };
+  order: {
+    place: Record<Color, string>;
+    text(goal: OrderGoal, place: string): string;
+    next: string;
+    done: string;
+    failed: string;
+    missed: string;
+    bonus: string;
+  };
   over: {
     title: string;
     text(week: number): string;
@@ -116,7 +139,7 @@ const de: Texts = {
   },
   close: 'Schliessen',
   start: {
-    intro: 'Die Stadt wächst von selbst. Du sorgst dafür, dass sie nicht im Stau erstickt.',
+    intro: `Die Stadt wächst von selbst. Bring sie ${GOAL_WEEKS} Wochen lang ohne Kollaps durch den Verkehr und hol dir drei Sterne.`,
     junction: '<b>Tippe auf eine Kreuzung</b> und wähle Stopp, Vorfahrt, Ampel oder Kreisel.',
     street: '<b>Tippe auf eine Strasse</b>, um sie zur Einbahn zu machen. Nochmals tippen dreht sie um.',
     goals: '<b>Behalte die Ziele im Blick.</b> Ist eine Warteleiste zu lange voll, ist das Spiel vorbei.',
@@ -125,6 +148,7 @@ const de: Texts = {
   hint: {
     warning: 'Warnzeichen: hier kracht es bald. Eine feste Regel oder eine Streife hilft.',
     accident: 'Unfall! Tippe auf die Kreuzung und schick eine Streife, sie räumt schneller.',
+    missed: 'Auftrag verpasst. Nächste Woche gibt es einen neuen.',
   },
   tool: { road: 'Strassen bauen', widen: 'Strasse verbreitern' },
   toolHint: {
@@ -134,7 +158,7 @@ const de: Texts = {
   hud: {
     score: 'Fahrten',
     best: 'Bestwert',
-    week: (week, level) => `${level === 'rushhour' ? 'Rushhour, ' : ''}Woche ${week}`,
+    week: (week, level) => `${level === 'rushhour' ? 'Rushhour, ' : ''}Woche ${week}${week <= GOAL_WEEKS ? ` von ${GOAL_WEEKS}` : ''}`,
     speed: 'Tempo',
     pause: 'Pause',
     pauseKey: 'Leertaste',
@@ -161,6 +185,39 @@ const de: Texts = {
     patrolReady: (s) => `Streife bereit in ${s} s`,
   },
   reward: { title: (week) => `Woche ${week} geschafft`, question: 'Was brauchst du als Nächstes?' },
+  goal: {
+    title: 'Stadt geschafft',
+    text: `Du hast den Verkehr ${GOAL_WEEKS} Wochen lang im Griff gehabt.`,
+    stars: (count) => `${count} von 3 Sternen`,
+    done: `${GOAL_WEEKS} Wochen durchgehalten`,
+    neverFull: 'Nie eine überfüllte Warteleiste',
+    orders: (count) => `${count} von ${STAR_ORDERS} Aufträgen erfüllt`,
+    more: 'Endlos weiterspielen',
+    stop: 'Partie beenden',
+    stopped: 'Schön geregelt! Deine Fahrten zählen für die Bestenliste.',
+  },
+  order: {
+    place: { red: 'Café', blue: 'Bad', yellow: 'Schule', green: 'Park', purple: 'Kino' },
+    text: (goal, place) => {
+      switch (goal.kind) {
+        case 'calm':
+          return `${place}: nie mehr als ${goal.limit} Wartende`;
+        case 'calmAll':
+          return `Nirgends mehr als ${goal.limit} Wartende`;
+        case 'patience':
+          return `Kein Auto steht länger als ${goal.limit} s`;
+        case 'noPatrol':
+          return 'Keine Streife schicken';
+        case 'noAccident':
+          return 'Kein Unfall';
+      }
+    },
+    next: 'Auftrag für nächste Woche',
+    done: 'Auftrag geschafft',
+    failed: 'Auftrag verpasst',
+    missed: 'verpasst',
+    bonus: 'Lohn',
+  },
   over: {
     title: 'Verkehrskollaps',
     text: (week) => `An einem Ziel haben zu viele Fahrten zu lange gewartet. Du bist bis Woche ${week} gekommen.`,
@@ -226,7 +283,7 @@ const en: Texts = {
   },
   close: 'Close',
   start: {
-    intro: 'The city grows by itself. You keep it from choking on its own traffic.',
+    intro: `The city grows by itself. Keep its traffic from collapsing for ${GOAL_WEEKS} weeks and earn three stars.`,
     junction: '<b>Tap a junction</b> and choose a stop sign, priority road, traffic light or roundabout.',
     street: '<b>Tap a street</b> to make it one-way. Tap again to reverse it.',
     goals: '<b>Keep an eye on the destinations.</b> If a waiting bar stays full for too long, the game is over.',
@@ -235,6 +292,7 @@ const en: Texts = {
   hint: {
     warning: 'Warning sign: a crash is coming here. A clear rule or a patrol helps.',
     accident: 'Accident! Tap the junction and send a patrol, it clears the road faster.',
+    missed: 'Task missed. There is a new one next week.',
   },
   tool: { road: 'Build roads', widen: 'Widen a road' },
   toolHint: {
@@ -244,7 +302,8 @@ const en: Texts = {
   hud: {
     score: 'Trips',
     best: 'Best',
-    week: (week, level) => (level === 'rushhour' ? `Rush hour, week ${week}` : `Week ${week}`),
+    week: (week, level) =>
+      `${level === 'rushhour' ? 'Rush hour, week' : 'Week'} ${week}${week <= GOAL_WEEKS ? ` of ${GOAL_WEEKS}` : ''}`,
     speed: 'Speed',
     pause: 'Pause',
     pauseKey: 'Space',
@@ -271,6 +330,39 @@ const en: Texts = {
     patrolReady: (s) => `Patrol ready in ${s} s`,
   },
   reward: { title: (week) => `Week ${week} complete`, question: 'What do you need next?' },
+  goal: {
+    title: 'City complete',
+    text: `You kept the traffic under control for ${GOAL_WEEKS} weeks.`,
+    stars: (count) => `${count} of 3 stars`,
+    done: `Lasted ${GOAL_WEEKS} weeks`,
+    neverFull: 'Never an overfull waiting bar',
+    orders: (count) => `${count} of ${STAR_ORDERS} tasks completed`,
+    more: 'Keep playing endlessly',
+    stop: 'End game',
+    stopped: 'Well directed! Your trips count for the leaderboard.',
+  },
+  order: {
+    place: { red: 'Café', blue: 'Pool', yellow: 'School', green: 'Park', purple: 'Cinema' },
+    text: (goal, place) => {
+      switch (goal.kind) {
+        case 'calm':
+          return `${place}: never more than ${goal.limit} waiting`;
+        case 'calmAll':
+          return `Nowhere more than ${goal.limit} waiting`;
+        case 'patience':
+          return `No car stands for more than ${goal.limit} s`;
+        case 'noPatrol':
+          return 'Send no patrol';
+        case 'noAccident':
+          return 'No accident';
+      }
+    },
+    next: 'Task for next week',
+    done: 'Task complete',
+    failed: 'Task missed',
+    missed: 'missed',
+    bonus: 'Reward',
+  },
   over: {
     title: 'Gridlock',
     text: (week) => `Too many trips waited too long at one destination. You made it to week ${week}.`,
@@ -324,3 +416,7 @@ export function chooseLang(search: string, languages: readonly string[]): Lang {
 
 /** Texte der gewählten Sprache. Erst beim Anzeigen abrufen, nicht beim Laden des Moduls. */
 export const t = (): Texts => TEXTS[current];
+
+/** Auftrag als Satz, mit dem Namen des Ziels */
+export const orderText = (goal: OrderGoal): string =>
+  t().order.text(goal, goal.kind === 'calm' ? t().order.place[goal.color] : '');

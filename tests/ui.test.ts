@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { Loop } from '../src/loop';
-import { POLICE_S } from '../src/sim/config';
+import { GOAL_WEEKS, POLICE_S, STAR_ORDERS } from '../src/sim/config';
 import { Game, type Reason } from '../src/sim/game';
 import { mainArms } from '../src/sim/junctions';
 import { laneBetween, Network, nodeAt } from '../src/sim/network';
-import { showBoard, showGameOver, showReward, showStart } from '../src/ui/dialogs';
+import type { Order, OrderGoal } from '../src/sim/orders';
+import { showBoard, showGameOver, showReward, showStart, showWon } from '../src/ui/dialogs';
 import { Hud } from '../src/ui/hud';
 import type { Entered, Loaded } from '../src/ui/boards';
 import type { Entry } from '../src/ui/leaderboard';
@@ -162,10 +163,83 @@ describe('Streife im Panel', () => {
   });
 });
 
+describe('Ziele', () => {
+  const none = { normal: 0, rushhour: 0 } as const;
+
+  test('beim Start steht das Ziel und auf der Karte die bisher besten Sterne', () => {
+    showStart(root, { normal: 2, rushhour: 0 }, vi.fn());
+    expect(root.textContent).toContain(`${GOAL_WEEKS} Wochen`);
+    expect(root.querySelector('[data-level="normal"] .stars')!.getAttribute('aria-label')).toBe('2 von 3 Sternen');
+    expect(root.querySelector('[data-level="rushhour"] .stars')).toBeNull();
+    root.innerHTML = '';
+    showStart(root, none, vi.fn());
+    expect(root.querySelector('.stars')).toBeNull();
+  });
+
+  const order = (goal: OrderGoal, state: Order['state'] = 'open'): Order => ({ goal, bonus: { signal: 1 }, state });
+
+  test('nach der Woche stehen der alte Auftrag mit Lohn und der neue da', () => {
+    showReward(root, { week: 3, offer: [{ signal: 2 }, { oneWay: 4 }], order: order({ kind: 'noPatrol' }, 'done'), nextOrder: order({ kind: 'calm', color: 'red', limit: 4 }) }, vi.fn());
+    expect(root.textContent).toContain('Auftrag geschafft');
+    expect(root.textContent).toContain('1 Ampel');
+    expect(root.textContent).toContain('Café: nie mehr als 4 Wartende');
+  });
+
+  test('ein verpasster Auftrag nennt keinen Lohn', () => {
+    showReward(root, { week: 3, offer: [{ road: 2 }, { oneWay: 4 }], order: order({ kind: 'noPatrol' }, 'failed'), nextOrder: null }, vi.fn());
+    expect(root.textContent).toContain('Auftrag verpasst');
+    expect(root.textContent).not.toContain('Ampel');
+  });
+
+  test('geschafft: Sterne mit Begründung, dann weiterspielen oder aufhören', () => {
+    const on = { more: vi.fn(), stop: vi.fn() };
+    showWon(root, { stars: 2, neverFull: true, ordersDone: 4, score: 1200 }, on);
+    expect(root.querySelector('.stars')!.getAttribute('aria-label')).toBe('2 von 3 Sternen');
+    expect([...root.querySelectorAll('.reasons li')].map((li) => li.className)).toEqual(['yes', 'yes', 'no']);
+    expect(root.textContent).toContain(`4 von ${STAR_ORDERS} Aufträgen`);
+    click('[data-action="more"]');
+    expect(on.more).toHaveBeenCalledOnce();
+    expect(on.stop).not.toHaveBeenCalled();
+    showWon(root, { stars: 1, neverFull: false, ordersDone: 0, score: 9 }, on);
+    click('[data-action="stop"]');
+    expect(on.stop).toHaveBeenCalledOnce();
+  });
+
+  test('wer nach dem Ziel aufhört, liest nichts von einem Kollaps', () => {
+    const board = { loaded: new Promise<Loaded>(() => {}), name: '', enter: vi.fn() };
+    showGameOver(root, { score: 42, best: 50, isRecord: false, week: 8, stars: 3, stopped: true }, board, { again: vi.fn(), change: vi.fn() });
+    expect(root.querySelector('h2')!.textContent).toBe('Stadt geschafft');
+    expect(root.textContent).not.toContain('kollaps');
+    expect(root.querySelector('.stars')).not.toBeNull();
+  });
+
+  test('der Auftrag steht mit seinem Stand unter den Schildern', () => {
+    const game = new Game(1);
+    const hud = new Hud(root, { pause: vi.fn(), speed: vi.fn(), tool: vi.fn(), overview: vi.fn(), board: vi.fn() });
+    const state = { best: 0, paused: false, speed: 1, tool: null, zoomed: false } as const;
+    const chip = root.querySelector<HTMLElement>('.order')!;
+    hud.update(game, state);
+    expect(chip.hidden).toBe(true);
+    game.order = order({ kind: 'calm', color: 'red', limit: 4 });
+    game.destinations[0]!.pins = 3;
+    hud.update(game, state);
+    expect(chip.hidden).toBe(false);
+    expect(chip.textContent).toContain('Café: nie mehr als 4 Wartende');
+    expect(chip.querySelector('b')!.textContent).toBe('3/4');
+    game.order.state = 'failed';
+    hud.update(game, state);
+    expect(chip.className).toContain('failed');
+    expect(chip.querySelector('b')!.textContent).toBe('verpasst');
+    game.order = order({ kind: 'noPatrol' });
+    hud.update(game, state);
+    expect(chip.querySelector('b')!.textContent).toBe('');
+  });
+});
+
 describe('Stufenwahl', () => {
   test.each(['normal', 'rushhour'] as const)('%s', (level) => {
     const start = vi.fn();
-    showStart(root, start);
+    showStart(root, { normal: 0, rushhour: 0 }, start);
     click(`[data-level="${level}"]`);
     expect(start).toHaveBeenCalledExactlyOnceWith(level);
     expect(root.querySelector('.dialog')).toBeNull();
@@ -176,7 +250,7 @@ test('Belohnung bucht einmal bei schnellem Doppelklick', () => {
   const game = new Game(1);
   while (game.status === 'running') game.step();
   const picks: number[] = [];
-  showReward(root, game.week, game.offer!, (i) => {
+  showReward(root, { week: game.week, offer: game.offer!, order: null, nextOrder: null }, (i) => {
     picks.push(i);
     game.chooseReward(i);
   });
@@ -189,8 +263,14 @@ test('Belohnung bucht einmal bei schnellem Doppelklick', () => {
 });
 
 test('die Leertaste wählt keine Belohnung, wenn der Dialog gerade erscheint', () => {
-  showReward(root, 1, [{ signal: 2 }, { oneWay: 4 }], () => {});
+  showReward(root, { week: 1, offer: [{ signal: 2 }, { oneWay: 4 }], order: null, nextOrder: null }, () => {});
   expect(document.activeElement).toBe(root.querySelector('.sheet'));
+});
+
+test('ein Dialog räumt den Hinweis weg, der seine Knöpfe verdecken würde', () => {
+  showToast(root, 'Auftrag verpasst');
+  showReward(root, { week: 1, offer: [{ signal: 2 }, { oneWay: 4 }], order: null, nextOrder: null }, () => {});
+  expect(root.querySelector('.toast')!.classList.contains('visible')).toBe(false);
 });
 
 describe('Bestenliste', () => {
@@ -202,7 +282,7 @@ describe('Bestenliste', () => {
     const again = vi.fn();
     const change = vi.fn();
     const enter = vi.fn(async (n: string): Promise<Entered> => result ?? { ok: true, entries: [entry(n, score), ...loaded.local], rank: 1, note: '' });
-    showGameOver(root, { score, best: 50, isRecord: false, week: 3 }, { loaded: Promise.resolve(loaded), name, enter }, { again, change });
+    showGameOver(root, { score, best: 50, isRecord: false, week: 3, stars: 0, stopped: false }, { loaded: Promise.resolve(loaded), name, enter }, { again, change });
     await settle();
     return { again, change, enter };
   };
@@ -216,7 +296,7 @@ describe('Bestenliste', () => {
   test('Spielende zeigt Punkte, Bestwert und Neustart sofort, auch wenn der Server hängt', () => {
     const again = vi.fn();
     const board = { loaded: new Promise<Loaded>(() => {}), name: '', enter: vi.fn() };
-    showGameOver(root, { score: 42, best: 50, isRecord: false, week: 3 }, board, { again, change: vi.fn() });
+    showGameOver(root, { score: 42, best: 50, isRecord: false, week: 3, stars: 0, stopped: false }, board, { again, change: vi.fn() });
     expect(root.textContent).toContain('42');
     expect(root.textContent).toContain('Bestwert: 50');
     click('[data-action="again"]');
@@ -381,7 +461,7 @@ test('HUD zeigt Stand und meldet Bedienung', () => {
   expect(root.querySelector('[data-hud="best"]')!.textContent).toBe('99');
   expect(root.querySelector('[data-stock="signal"]')!.textContent).toContain('1');
   expect(root.querySelector('[data-stock="patrol"]')!.textContent).toBe('1');
-  expect(root.querySelector('[data-hud="week"]')!.textContent).toBe('Woche 1');
+  expect(root.querySelector('[data-hud="week"]')!.textContent).toBe('Woche 1 von 8');
   click('[data-action="board"]');
   expect(on.board).toHaveBeenCalledOnce();
   click('[data-action="pause"]');
@@ -418,5 +498,9 @@ test('Vorschlag für Vorfahrt und Stopp bevorzugt die breite Strasse', () => {
 test('HUD nennt die Rushhour', () => {
   const on = { pause: vi.fn(), speed: vi.fn(), tool: vi.fn(), overview: vi.fn(), board: vi.fn() };
   new Hud(root, on).update(new Game(1, 'rushhour'), { best: 0, paused: false, speed: 1, tool: null, zoomed: false });
-  expect(root.querySelector('[data-hud="week"]')!.textContent).toBe('Rushhour, Woche 1');
+  expect(root.querySelector('[data-hud="week"]')!.textContent).toBe('Rushhour, Woche 1 von 8');
+  const later = new Game(1);
+  later.week = 9;
+  new Hud(root, on).update(later, { best: 0, paused: false, speed: 1, tool: null, zoomed: false });
+  expect([...root.querySelectorAll('[data-hud="week"]')].at(-1)!.textContent).toBe('Woche 9');
 });

@@ -11,7 +11,7 @@ body {
   height: 100%;
   margin: 0;
   overflow: hidden;
-  background: #76c05c;
+  background: #b7d8a0;
   color: #3a2a18;
   font: 500 16px/1.4 ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, sans-serif;
 }
@@ -78,25 +78,13 @@ input:focus-visible {
   bottom: 0;
   justify-content: center;
   padding-bottom: calc(12px + env(safe-area-inset-bottom));
-  border-top: 6px solid #c4945a;
-  background: #e3b778;
-  pointer-events: auto;
 }
 
-/* Oben stehen Verkehrsschilder: blau für Zahlen, grün für die Woche. */
 .figure,
 .week {
-  --sign: #1c5fb0;
-  --edge: #123f78;
-  margin: 3px;
-  padding: 4px 12px;
-  border: 2px solid #fff;
-  border-radius: 8px;
-  background: var(--sign);
-  box-shadow:
-    0 0 0 3px var(--sign),
-    0 4px 0 3px var(--edge);
-  color: #fff;
+  padding: 6px 14px;
+  border-radius: 12px;
+  background: #fff8ea;
 }
 
 .figure {
@@ -120,9 +108,7 @@ input:focus-visible {
 }
 
 .week {
-  --sign: #1a7d43;
-  --edge: #0f5229;
-  padding: 6px 14px 8px;
+  padding: 6px 14px 9px;
   text-align: center;
   text-wrap: balance;
   font-weight: 700;
@@ -133,7 +119,7 @@ input:focus-visible {
   height: 6px;
   margin: 5px auto 0;
   border-radius: 3px;
-  background: rgb(255 255 255 / 0.32);
+  background: #e6d9bf;
   overflow: hidden;
 }
 
@@ -141,7 +127,7 @@ input:focus-visible {
   display: block;
   height: 100%;
   width: 0;
-  background: #fff;
+  background: #3a2a18;
 }
 
 .stocks,
@@ -152,7 +138,6 @@ input:focus-visible {
   height: 56px;
   border-radius: 18px;
   background: #fff8ea;
-  box-shadow: 0 3px 0 #b98548;
 }
 
 .stocks {
@@ -213,7 +198,6 @@ input:focus-visible {
   padding: 0 14px 0 10px;
   border-radius: 14px;
   background: #fff8ea;
-  box-shadow: 0 3px 0 #b98548;
   font-size: 14px;
 }
 
@@ -233,28 +217,148 @@ button.figure svg {
   grid-row: span 2;
 }
 
-/* Genug Platz: jede Regel liegt als eigenes Plättchen auf dem Brett. */
-@media (min-width: 960px) and (min-height: 481px) {
-  .stocks {
-    gap: 12px;
-    padding: 0;
-    background: none;
-    box-shadow: none;
-  }
+/* Auftrag der Woche */
 
-  .stock {
-    height: 56px;
-    padding: 0 16px;
-    border-radius: 14px;
-    background: #fff8ea;
-    box-shadow: 0 3px 0 #b98548;
-  }
+.order {
+  position: fixed;
+  top: calc(76px + env(safe-area-inset-top));
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 5px 14px 5px 10px;
+  border-radius: 12px;
+  background: #fff8ea;
+  font-size: 15px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
 
-  .stock.empty,
-  .tool.empty {
-    background: #f3dab0;
-    color: #6b5842;
-  }
+.order[hidden] {
+  display: none;
+}
+
+.order svg {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  color: #1c5fb0;
+}
+
+.order b {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.order b:empty {
+  display: none;
+}
+
+.order.failed {
+  color: #6b5842;
+}
+
+.order.failed svg {
+  color: #b92c1f;
+}
+
+/* Sterne */
+
+.stars {
+  display: inline-flex;
+  justify-content: center;
+  gap: 2px;
+}
+
+.stars i {
+  color: #a08a68;
+}
+
+.stars svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.6;
+}
+
+.stars .full {
+  color: #a86d00;
+}
+
+.stars .full svg {
+  fill: #ffc21a;
+}
+
+.sheet > .stars {
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.sheet > .stars svg {
+  width: 44px;
+  height: 44px;
+}
+
+.reasons {
+  display: grid;
+  gap: 8px;
+  width: fit-content;
+  margin: 16px auto 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.reasons li,
+.sheet .past {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sheet .past {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.past .gain,
+.next .gain {
+  grid-auto-flow: column;
+  align-items: center;
+  gap: 6px;
+}
+
+:is(.reasons, .sheet) .yes > svg {
+  flex-shrink: 0;
+  color: #1a7d43;
+}
+
+:is(.reasons, .sheet) .no > svg {
+  flex-shrink: 0;
+  color: #b92c1f;
+}
+
+.next {
+  display: grid;
+  gap: 2px;
+  margin-top: 16px;
+  padding: 12px;
+  border: 2px solid #e6d3ad;
+  border-radius: 14px;
+}
+
+.next > span {
+  font-size: 14px;
+  color: #6b5842;
+}
+
+.next .bonus {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
 }
 
 /* Kreuzungspanel */
@@ -418,7 +522,7 @@ button.figure svg {
   place-items: center;
   padding: 16px;
   overflow: auto;
-  background: rgb(52 98 40 / 0.6);
+  background: rgb(96 128 76 / 0.62);
 }
 
 .sheet {
@@ -464,7 +568,6 @@ button.figure svg {
   height: 52px;
   border-radius: 16px;
   background: #cf3526;
-  box-shadow: 0 4px 0 #96231a;
   color: #fff;
   font-weight: 700;
 }
@@ -484,7 +587,6 @@ button.figure svg {
   padding: 16px 12px;
   border-radius: 18px;
   background: #f1e2c4;
-  box-shadow: 0 3px 0 #b98548;
 }
 
 .card:hover {
@@ -677,7 +779,6 @@ button.figure svg {
     flex-wrap: wrap;
     gap: 8px;
     padding: 6px 8px calc(8px + env(safe-area-inset-bottom));
-    border-top-width: 4px;
   }
 
   .stocks {
@@ -712,6 +813,11 @@ button.figure svg {
   #ui:has(.panel) .toast {
     top: calc(84px + env(safe-area-inset-top));
     bottom: auto;
+  }
+
+  /* Unter dem Auftrag, der hier die ganze Breite braucht */
+  .overview {
+    top: calc(116px + env(safe-area-inset-top));
   }
 
   .hud-top {
@@ -754,6 +860,11 @@ button.figure svg {
 }
 
 @media (max-width: 359px) {
+  /* Der Auftrag braucht hier zwei Zeilen */
+  .overview {
+    top: calc(136px + env(safe-area-inset-top));
+  }
+
   .stocks {
     gap: 7px;
     padding: 0 8px;
@@ -769,6 +880,13 @@ button.figure svg {
 }
 
 @media (max-height: 480px) {
+  .order {
+    top: 50px;
+    left: max(16px, env(safe-area-inset-left));
+    font-size: 14px;
+    transform: none;
+  }
+
   .overview {
     top: 56px;
   }
@@ -823,7 +941,6 @@ button.figure svg {
     gap: 8px;
     padding-top: 2px;
     padding-bottom: calc(4px + env(safe-area-inset-bottom));
-    border-top-width: 2px;
     padding-left: max(8px, env(safe-area-inset-left));
     padding-right: max(8px, env(safe-area-inset-right));
   }

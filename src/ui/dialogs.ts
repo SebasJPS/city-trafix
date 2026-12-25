@@ -1,9 +1,13 @@
+import type { Order } from '../sim/orders';
 import type { Item, Reward } from '../sim/rewards';
 import type { Level } from '../sim/types';
 import type { Entered, Loaded } from './boards';
-import { lang, t } from './i18n';
-import { ITEM_ICON } from './icons';
+import { STAR_ORDERS } from '../sim/config';
+import { lang, orderText, t } from './i18n';
+import { CHECK_ICON, CLOSE_ICON, ITEM_ICON } from './icons';
 import { cleanName, type Entry, NAME_MAX, rankOf } from './leaderboard';
+import { hideToast } from './messages';
+import { starRow } from './stars';
 
 /** Zeigt einen Dialog, der sich nach der ersten Auswahl schliesst. Formulare und Reiter schliessen ihn nicht. */
 function showDialog(
@@ -24,17 +28,19 @@ function showDialog(
     el.remove();
     onPick(button);
   });
+  hideToast(root);
   root.append(el);
   // Nicht der erste Knopf: die Leertaste ist auch Pause und würde ihn sonst versehentlich drücken.
   el.querySelector<HTMLElement>('.sheet')!.focus({ preventScroll: true });
   return el;
 }
 
-export function showStart(root: HTMLElement, onStart: (level: Level) => void): void {
+/** `stars`: bisher beste Sterne jeder Stufe */
+export function showStart(root: HTMLElement, stars: Record<Level, number>, onStart: (level: Level) => void): void {
   const text = t();
   const other = lang() === 'de' ? { id: 'en', name: 'English' } : { id: 'de', name: 'Deutsch' };
   const levels = (['normal', 'rushhour'] as const)
-    .map((l) => `<button class="card level" data-level="${l}"><b>${text.level[l]}</b><span>${text.levelText[l]}</span></button>`)
+    .map((l) => `<button class="card level" data-level="${l}"><b>${text.level[l]}</b><span>${text.levelText[l]}</span>${stars[l] > 0 ? starRow(stars[l]) : ''}</button>`)
     .join('');
   showDialog(
     root,
@@ -55,19 +61,63 @@ export function showStart(root: HTMLElement, onStart: (level: Level) => void): v
 const rewardLine = ([item, n]: [string, number]) =>
   `<span class="gain">${ITEM_ICON[item as Item]}<span>${n} ${t().item[item as Item][n === 1 ? 0 : 1]}</span></span>`;
 
+export interface WeekResult {
+  week: number;
+  offer: readonly [Reward, Reward];
+  /** Auftrag der vergangenen und der nächsten Woche */
+  order: Order | null;
+  nextOrder: Order | null;
+}
+
+const gains = (r: Reward) => Object.entries(r).map(rewardLine).join('');
+
 export function showReward(
   root: HTMLElement,
-  week: number,
-  offer: readonly [Reward, Reward],
+  { week, offer, order, nextOrder }: WeekResult,
   onPick: (i: 0 | 1) => void,
 ): void {
-  const cards = offer
-    .map((r, i) => `<button class="card" data-reward="${i}">${Object.entries(r).map(rewardLine).join('')}</button>`)
-    .join('');
+  const text = t();
+  const cards = offer.map((r, i) => `<button class="card" data-reward="${i}">${gains(r)}</button>`).join('');
+  const done = order?.state === 'done';
+  const past = order
+    ? `<p class="past ${done ? 'yes' : 'no'}">${done ? CHECK_ICON : CLOSE_ICON}<b>${done ? text.order.done : text.order.failed}</b>${done ? gains(order.bonus) : ''}</p>`
+    : '';
+  const next = nextOrder
+    ? `<div class="next"><span>${text.order.next}</span><b>${orderText(nextOrder.goal)}</b><span class="bonus">${text.order.bonus}: ${gains(nextOrder.bonus)}</span></div>`
+    : '';
   showDialog(
     root,
-    `<h2>${t().reward.title(week)}</h2><p>${t().reward.question}</p><div class="cards">${cards}</div>`,
+    `<h2>${text.reward.title(week)}</h2>${past}<p>${text.reward.question}</p><div class="cards">${cards}</div>${next}`,
     (button) => onPick(button.dataset.reward === '1' ? 1 : 0),
+  );
+}
+
+export interface CityResult {
+  stars: number;
+  neverFull: boolean;
+  ordersDone: number;
+  score: number;
+}
+
+/** Ziel erreicht: weiterspielen oder die Partie hier beenden. */
+export function showWon(root: HTMLElement, city: CityResult, on: { more(): void; stop(): void }): void {
+  const text = t().goal;
+  const reason = (met: boolean, label: string) =>
+    `<li class="${met ? 'yes' : 'no'}">${met ? CHECK_ICON : CLOSE_ICON}<span>${label}</span></li>`;
+  showDialog(
+    root,
+    `<h2>${text.title}</h2>
+    <p>${text.text}</p>
+    ${starRow(city.stars)}
+    <ul class="reasons">
+      ${reason(true, text.done)}
+      ${reason(city.neverFull, text.neverFull)}
+      ${reason(city.ordersDone >= STAR_ORDERS, text.orders(city.ordersDone))}
+    </ul>
+    <p class="final"><b>${city.score}</b> ${t().over.trips}</p>
+    <button class="primary" data-action="more">${text.more}</button>
+    <button class="secondary" data-action="stop">${text.stop}</button>`,
+    (button) => (button.dataset.action === 'more' ? on.more() : on.stop()),
   );
 }
 
@@ -76,6 +126,10 @@ export interface GameResult {
   best: number;
   isRecord: boolean;
   week: number;
+  /** 0, wenn die Stadt nicht geschafft ist */
+  stars: number;
+  /** Nach dem Ziel freiwillig beendet */
+  stopped: boolean;
 }
 
 export interface GameOverBoard {
@@ -95,8 +149,9 @@ export function showGameOver(
   const text = t().over;
   const dialog = showDialog(
     root,
-    `<h2>${text.title}</h2>
-    <p>${text.text(result.week)}</p>
+    `<h2>${result.stopped ? t().goal.title : text.title}</h2>
+    ${result.stars > 0 ? starRow(result.stars) : ''}
+    <p>${result.stopped ? t().goal.stopped : text.text(result.week)}</p>
     <p class="final"><b>${result.score}</b> ${text.trips}</p>
     <p>${result.isRecord ? text.record : text.best(result.best)}</p>
     <div data-board><p>${t().board.loading}</p></div>

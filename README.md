@@ -4,7 +4,7 @@
 
 **English** · [Deutsch](README.de.md)
 
-A traffic game for your browser. The city grows by itself, you control the traffic. The game ends when too many trips wait too long at one destination.
+A traffic game for your browser. The city grows by itself, you control the traffic. Keep it moving for eight weeks and earn up to three stars. The game ends early when too many trips wait too long at one destination.
 
 **[Play now](https://sebasjps.github.io/city-trafix/en/)**
 
@@ -32,7 +32,17 @@ You choose the level at the start:
 - **Normal**: you control the growing traffic.
 - **Rush hour**: when many cars meet at a junction without a clear rule, the risk of an accident rises. First a warning sign appears, then cars crash and the junction is blocked for 20 seconds, on main roads only partly. Traffic lights, priority roads, stop signs and roundabouts lower the risk a lot, and a patrol clears an accident three times as fast.
 
-You can also rebuild while the game is paused. After each week you choose one of two rewards. Your best score stays in your browser.
+You can also rebuild while the game is paused. After each week you choose one of two rewards.
+
+## Goal
+
+After eight weeks the city is complete. There is one star for each of these:
+
+- lasting eight weeks
+- never having an overfull waiting bar
+- completing six weekly tasks
+
+From week 2 on there is a task every week, for example “never more than 4 waiting at the pool” or “send no patrol”. Tasks are optional: missing one costs nothing, completing one earns extra supplies. After the eight weeks you can keep playing without an end, and your trips count for the leaderboard. Stars and your best score stay in your browser.
 
 ## Development
 

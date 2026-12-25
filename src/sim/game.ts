@@ -7,6 +7,7 @@ import {
   DT,
   GREEN_MAX,
   GREEN_MIN,
+  GOAL_WEEKS,
   GRID_H,
   GRID_W,
   GROWTH_RETRY,
@@ -19,6 +20,7 @@ import {
   PIN_RAMP_S,
   RAMP_WEEKS,
   RECOVER_S,
+  STAR_ORDERS,
   START_AREA,
   START_INVENTORY,
   STAY_S,
@@ -28,6 +30,7 @@ import {
 import { type Area, type Building, createStartCity, growBuilding, growStreet } from './growth';
 import { defaultControl, shortenGreen } from './junctions';
 import { DIRS, laneBetween, laneOf, type Network, reverse } from './network';
+import { offerOrder, type Order, progressOf, type WeekStats } from './orders';
 import { Police } from './police';
 import { type Inventory, type Item, offerRewards, type Reward } from './rewards';
 import { createRng, type Rng } from './rng';
@@ -119,9 +122,21 @@ export class Game {
   score = 0;
   status: 'running' | 'reward' | 'over' = 'running';
   offer: [Reward, Reward] | null = null;
+  /** Sterne der geschafften Stadt, 0 solange das Ziel nicht erreicht ist */
+  stars: 0 | 1 | 2 | 3 = 0;
+  /** Bisher lief keine Warteleiste über. */
+  neverFull = true;
+  ordersDone = 0;
+  /** Auftrag dieser Woche, null in der ersten */
+  order: Order | null = null;
+  /** Auftrag der nächsten Woche, solange die Belohnung wartet */
+  nextOrder: Order | null = null;
 
   private ticks = 0;
   private weekStart = 0;
+  /** Seit Wochenbeginn */
+  private patrolsSent = 0;
+  private accidentsBefore = 0;
   private nextCar = 1;
   private readonly houses: House[] = [];
   private readonly controls = new Map<NodeId, SelectableControl>();
@@ -135,6 +150,7 @@ export class Game {
   private readonly growthRng: Rng;
   private readonly demandRng: Rng;
   private readonly rewardRng: Rng;
+  private readonly orderRng: Rng;
   private readonly wantedColors: Color[] = [];
   private nextBuilding: number = BUILDING_EVERY[0];
   private nextStreet: number = STREET_EVERY / 2;
@@ -147,6 +163,7 @@ export class Game {
     this.growthRng = createRng(seed);
     this.demandRng = createRng(seed ^ 0x5bd1e995);
     this.rewardRng = createRng(seed ^ 0x2545f491);
+    this.orderRng = createRng(seed ^ 0x1b873593);
     const start = createStartCity(this.growthRng);
     this.net = start.net;
     this.buildings = [];
@@ -163,6 +180,21 @@ export class Game {
 
   get weekProgress(): number {
     return Math.min(1, (this.time - this.weekStart) / WEEK_S);
+  }
+
+  /** Sterne für eine geschaffte Stadt: einer sicher, je einer ohne überfüllte Leiste und für genug Aufträge. */
+  get starsNow(): 1 | 2 | 3 {
+    return (1 + Number(this.neverFull) + Number(this.ordersDone >= STAR_ORDERS)) as 1 | 2 | 3;
+  }
+
+  /** Stand für den Auftrag dieser Woche */
+  get weekStats(): WeekStats {
+    return {
+      destinations: this.destinations.map((d) => ({ color: d.building.color, pins: d.pins })),
+      longestWait: this.traffic.cars.reduce((s, c) => Math.max(s, c.waitedS), 0),
+      patrols: this.patrolsSent,
+      accidents: this.accidents.count - this.accidentsBefore,
+    };
   }
 
   get area(): Area {
@@ -209,10 +241,29 @@ export class Game {
     if (this.level === 'rushhour') this.accidents.step(DT, this.time, (n) => this.police.isAt(n));
     this.sendHome();
     this.updateOverflow();
-    if (this.status === 'running' && this.weekProgress >= 1) {
-      this.offer = offerRewards(this.week, this.rewardRng, this.patrolCount);
-      this.status = 'reward';
+    this.checkOrder();
+    if (this.status === 'running' && this.weekProgress >= 1) this.endWeek();
+  }
+
+  private checkOrder(): void {
+    if (this.order?.state !== 'open') return;
+    const { now, limit } = progressOf(this.order.goal, this.weekStats);
+    if (now > limit) this.order.state = 'failed';
+  }
+
+  private endWeek(): void {
+    if (this.order?.state === 'open') {
+      this.order.state = 'done';
+      this.ordersDone++;
+      this.give(this.order.bonus);
     }
+    if (this.week === GOAL_WEEKS) this.stars = this.starsNow;
+    // Streifen und Unfälle zählen für den neuen Auftrag wieder von vorn.
+    this.patrolsSent = 0;
+    this.accidentsBefore = this.accidents.count;
+    this.nextOrder = offerOrder(this.orderRng, this.week + 1, this.weekStats, this.level === 'rushhour', this.order?.goal.kind ?? null);
+    this.offer = offerRewards(this.week, this.rewardRng, this.patrolCount);
+    this.status = 'reward';
   }
 
   // --- Befehle ---
@@ -224,6 +275,8 @@ export class Game {
     this.status = 'running';
     this.week++;
     this.weekStart = this.time;
+    this.order = this.nextOrder;
+    this.nextOrder = null;
     const color = COLORS[this.week - 1];
     if (color) this.wantedColors.push(color);
     return OK;
@@ -261,6 +314,7 @@ export class Game {
     if (this.ruleAt(n).kind === 'roundabout' && !this.accidents.at(n)) return fail('selfRegulated');
     if (this.inventory.patrol < 1) return fail('noPatrol');
     this.inventory.patrol--;
+    this.patrolsSent++;
     this.police.send(n, this.time);
     return OK;
   }
@@ -581,6 +635,7 @@ export class Game {
   private updateOverflow(): void {
     for (const d of this.destinations) {
       const rate = d.pins > PIN_LIMIT ? DT / OVERFLOW_S : -DT / RECOVER_S;
+      if (d.pins > PIN_LIMIT) this.neverFull = false;
       d.overflow = Math.min(1, Math.max(0, d.overflow + rate));
       if (d.overflow >= 1 - 1e-9) this.status = 'over';
     }

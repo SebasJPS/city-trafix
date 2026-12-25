@@ -31,6 +31,8 @@ interface Risk {
  */
 export class Accidents {
   readonly active = new Map<NodeId, Accident>();
+  /** Alle bisherigen Unfälle */
+  count = 0;
   private readonly risks = new Map<NodeId, Risk>();
 
   constructor(
@@ -84,6 +86,7 @@ export class Accidents {
     if (!cars) return;
     this.active.set(n, { cars, left: ACCIDENT_S });
     this.risks.delete(n);
+    this.count++;
   }
 }
 

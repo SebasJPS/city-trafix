@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { Game } from '../src/sim/game';
-import { showBoard, showGameOver, showReward, showStart } from '../src/ui/dialogs';
+import { showBoard, showGameOver, showReward, showStart, showWon } from '../src/ui/dialogs';
+import type { OrderGoal } from '../src/sim/orders';
 import { Hud } from '../src/ui/hud';
 import { chooseLang, setLang, t } from '../src/ui/i18n';
 import { JunctionPanel } from '../src/ui/junctionPanel';
@@ -35,7 +36,7 @@ describe('Wahl der Sprache', () => {
 
 test('der Start führt in die andere Sprache, ohne eine Partie zu beginnen', () => {
   const onStart = vi.fn();
-  showStart(root, onStart);
+  showStart(root, { normal: 0, rushhour: 0 }, onStart);
   const link = root.querySelector<HTMLAnchorElement>('a[hreflang]')!;
   expect([link.getAttribute('href'), link.hreflang, link.textContent]).toEqual(['?lang=en', 'en', 'English']);
   link.addEventListener('click', (e) => e.preventDefault());
@@ -43,7 +44,7 @@ test('der Start führt in die andere Sprache, ohne eine Partie zu beginnen', () 
   expect(onStart).not.toHaveBeenCalled();
   setLang('en');
   root.innerHTML = '';
-  showStart(root, onStart);
+  showStart(root, { normal: 0, rushhour: 0 }, onStart);
   expect(root.querySelector('a[hreflang]')!.textContent).toBe('Deutsch');
 });
 
@@ -59,9 +60,16 @@ test('auf Englisch bleibt nirgends ein deutscher Text stehen', async () => {
     best: 0, paused: false, speed: 1, tool: null, zoomed: true,
   });
   new JunctionPanel(root).open(game, node!, { x: 0, y: 0 });
-  showStart(root, nothing);
-  showReward(root, 2, [{ signal: 1, road: 5 }, { oneWay: 2, widen: 1 }], nothing);
-  showGameOver(root, { score: 20, best: 20, isRecord: true, week: 2 }, { loaded, name: '', enter: vi.fn() }, { again: nothing, change: nothing });
+  showStart(root, { normal: 3, rushhour: 1 }, nothing);
+  const goals: OrderGoal[] = [
+    { kind: 'calm', color: 'blue', limit: 3 }, { kind: 'calmAll', limit: 4 }, { kind: 'patience', limit: 5 }, { kind: 'noPatrol' }, { kind: 'noAccident' },
+  ];
+  for (const goal of goals) for (const state of ['done', 'failed'] as const) {
+    showReward(root, { week: 2, offer: [{ signal: 1, road: 5 }, { oneWay: 2, widen: 1 }], order: { goal, bonus: { priority: 2 }, state }, nextOrder: { goal, bonus: { signal: 1 }, state: 'open' } }, nothing);
+  }
+  showWon(root, { stars: 2, neverFull: false, ordersDone: 6, score: 900 }, { more: nothing, stop: nothing });
+  showGameOver(root, { score: 20, best: 20, isRecord: true, week: 8, stars: 2, stopped: true }, { loaded, name: '', enter: vi.fn() }, { again: nothing, change: nothing });
+  showGameOver(root, { score: 20, best: 20, isRecord: true, week: 2, stars: 0, stopped: false }, { loaded, name: '', enter: vi.fn() }, { again: nothing, change: nothing });
   showBoard(root, { normal: loaded, rushhour: loaded }, 'normal', nothing);
   await new Promise((done) => setTimeout(done));
 
@@ -70,7 +78,7 @@ test('auf Englisch bleibt nirgends ein deutscher Text stehen', async () => {
   expect(root.innerHTML).toContain('25/12/26');
   expect(root.innerHTML).not.toMatch(/[äöüÄÖÜ]/);
   expect(root.innerHTML).not.toMatch(
-    /\b(Woche|Fahrten|Bestwert|Kreuzung|Stra|Ampel|Kreisel|Vorfahrt|Stopp|Streife|Platz|Name ist|Eintragen|Datum|Rang|Tempo|Leertaste|Stufe|Alle|Rechts|Verbindung|Nord|Ost)/,
+    /\b(Woche|Fahrten|Bestwert|Kreuzung|Stra|Ampel|Kreisel|Vorfahrt|Stopp|Streife|Platz|Name ist|Eintragen|Datum|Rang|Tempo|Leertaste|Stufe|Alle|Rechts|Verbindung|Nord|Ost|Auftrag|Sterne|Schule|Bad|Kino|Wartende|Unfall)/,
   );
 });
 
