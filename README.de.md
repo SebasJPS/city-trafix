@@ -53,11 +53,20 @@ npm run build:pages  # Startseite und Spiel für GitHub Pages in dist-pages/
 
 ## Online-Bestenliste
 
-Das Spiel ist eine statische Website, nur die gemeinsame Bestenliste braucht PHP (ab 7.4) und MySQL oder MariaDB. Ohne Server zeigt das Spiel die Liste dieses Geräts, so auch auf GitHub Pages.
+Das Spiel ist eine statische Website, nur die gemeinsame Bestenliste braucht PHP (ab 7.4) und MySQL oder MariaDB. Ohne Server zeigt das Spiel die Liste dieses Geräts.
 
 1. `npm run build` und den Inhalt von `dist/` auf den Webspace laden.
 2. Dort im Ordner `api` die Datei `config.example.php` als `config.php` kopieren und die Zugangsdaten der Datenbank eintragen. Sie gehört nur auf den Server, nicht ins Repository.
 3. Die Tabellen `trafix_scores` und `trafix_names` entstehen beim ersten Eintrag. Unerwünschte Einträge löschst du dort mit phpMyAdmin.
+
+**Spiel auf GitHub Pages, Liste anderswo:** Lade nur den Ordner `dist/api/` auf einen Webspace mit `https` und richte ihn wie in Schritt 2 und 3 ein. Dann nennst du GitHub die Adresse und veröffentlichst neu:
+
+```bash
+gh variable set LEADERBOARD_URL --body "https://deine-domain/api/leaderboard.php"
+gh workflow run pages.yml
+```
+
+Die Startseite zeigt dann auch den passenden Hinweis zum Datenschutz. Zum Abschalten der gemeinsamen Liste führst du `gh variable delete LEADERBOARD_URL` aus und veröffentlichst neu. Liegt dein Spiel auf einer anderen Domain, trägst du sie in `public/api/leaderboard.php` bei `ORIGINS` ein.
 
 Gespeichert werden Name, Fahrten, Woche, Stufe, Zeitpunkt und ein Hash der zufälligen Gerätekennung. Ein Name gehört dem Gerät, das ihn zuerst einträgt.
 

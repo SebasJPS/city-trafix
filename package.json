@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "build:pages": "tsc --noEmit && vite build --mode pages && cp -R site/. assets/icon.svg dist-pages/",
+    "build:pages": "tsc --noEmit && vite build --mode pages && node scripts/site.ts",
     "preview": "vite preview",
     "test": "vitest run"
   },

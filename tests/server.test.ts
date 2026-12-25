@@ -92,6 +92,36 @@ describe.skipIf(!API)('Bestenliste auf dem Server', () => {
     expect((await fetch(`${API}?level=x`)).status).toBe(400);
   });
 
+  test('das Spiel auf GitHub Pages darf die Liste laden und eintragen', async () => {
+    const origin = 'https://sebasjps.github.io';
+    const asked = await fetch(API!, {
+      method: 'OPTIONS',
+      headers: { Origin: origin, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'content-type' },
+    });
+    expect(asked.status).toBe(204);
+    expect(asked.headers.get('access-control-allow-methods')).toContain('POST');
+    expect(asked.headers.get('access-control-allow-headers')?.toLowerCase()).toBe('content-type');
+    const answers = [
+      asked,
+      await fetch(`${API}?level=normal`, { headers: { Origin: origin } }),
+      // Auch Absagen muss das Spiel lesen können, sonst hält es sie für eine fehlende Verbindung.
+      await fetch(API!, { method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: '{}' }),
+    ];
+    expect(answers.map((r) => r.status)).toEqual([204, 200, 400]);
+    expect(answers.map((r) => r.headers.get('access-control-allow-origin'))).toEqual([origin, origin, origin]);
+    expect(answers.every((r) => r.headers.get('vary')?.includes('Origin'))).toBe(true);
+  });
+
+  test.each(['https://example.com', 'https://sebasjps.github.io.example.com', 'http://sebasjps.github.io', 'null'])(
+    'andere Webseiten bekommen keine Freigabe: %s',
+    async (origin) => {
+      const headers = { Origin: origin };
+      const asked = await fetch(API!, { method: 'OPTIONS', headers });
+      const listed = await fetch(`${API}?level=normal`, { headers });
+      expect([asked, listed].map((r) => r.headers.get('access-control-allow-origin'))).toEqual([null, null]);
+    },
+  );
+
   test('zeigt die zehn besten, schlechtere Partien werden nicht gespeichert', async () => {
     for (let i = 0; i < 10; i++) {
       expect((await post(game({ name: `P${i}`, score: 200 + i, device: device(100 + i) }))).status).toBe(201);

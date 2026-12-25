@@ -55,11 +55,20 @@ Code comments and design documents (`docs/superpowers`) are in German.
 
 ## Online leaderboard
 
-The game is a static website, only the shared leaderboard needs PHP (7.4 or later) and MySQL or MariaDB. Without a server, as on GitHub Pages, the game shows the leaderboard of this device.
+The game is a static website, only the shared leaderboard needs PHP (7.4 or later) and MySQL or MariaDB. Without a server the game shows the leaderboard of this device.
 
 1. Run `npm run build` and upload the contents of `dist/` to your web space.
 2. There, in the folder `api`, copy `config.example.php` to `config.php` and enter your database credentials. This file belongs on the server only, not in the repository.
 3. The tables `trafix_scores` and `trafix_names` are created with the first entry. You can delete unwanted entries there with phpMyAdmin.
+
+**Game on GitHub Pages, leaderboard elsewhere:** upload only the folder `dist/api/` to a web space with `https` and set it up as in steps 2 and 3. Then tell GitHub the address and publish again:
+
+```bash
+gh variable set LEADERBOARD_URL --body "https://your-domain/api/leaderboard.php"
+gh workflow run pages.yml
+```
+
+The start page then also shows the matching privacy note. To switch the shared leaderboard off, run `gh variable delete LEADERBOARD_URL` and publish again. If your game runs on another domain, enter it in `ORIGINS` in `public/api/leaderboard.php`.
 
 Stored are the name, trips, week, level, time and a hash of the random device ID. A name belongs to the device that enters it first.
 

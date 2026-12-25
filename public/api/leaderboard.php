@@ -11,6 +11,8 @@ declare(strict_types=1);
  * Vorlage ist config.example.php. Die Tabellen entstehen beim ersten Eintrag.
  */
 
+/** Andere Webseiten, auf denen das Spiel liegt und diese Liste benutzt. Nur Protokoll und Domain, ohne Pfad. */
+const ORIGINS = ['https://sebasjps.github.io'];
 const LEVELS = ['normal', 'rushhour'];
 const BOARD_SIZE = 10;
 const NAME_MAX = 16;
@@ -28,6 +30,19 @@ function respond(int $status, array $body): void
     header('X-Content-Type-Options: nosniff');
     echo json_encode($body, JSON_UNESCAPED_UNICODE);
     exit;
+}
+
+/** Erlaubt dem Browser, die Antwort auf einer der Seiten aus ORIGINS zu lesen. */
+function allowOrigin(): void
+{
+    header('Vary: Origin');
+    $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+    if (in_array($origin, ORIGINS, true)) {
+        header('Access-Control-Allow-Origin: ' . $origin);
+        header('Access-Control-Allow-Methods: GET, POST');
+        header('Access-Control-Allow-Headers: Content-Type');
+        header('Access-Control-Max-Age: 86400');
+    }
 }
 
 function connect(): PDO
@@ -186,11 +201,15 @@ function handle(): void
             respond(200, ['entries' => []]); // noch kein Eintrag, also noch keine Tabelle
         }
     }
+    if ($method === 'OPTIONS') {
+        http_response_code(204); // Der Browser fragt vor einem Eintrag von einer anderen Seite nach.
+        exit;
+    }
     if ($method !== 'POST') {
-        header('Allow: GET, POST');
+        header('Allow: GET, POST, OPTIONS');
         respond(405, ['error' => 'method']);
     }
-    // Formulare anderer Webseiten können diesen Typ nicht senden.
+    // Diesen Typ dürfen andere Webseiten nur senden, wenn sie in ORIGINS stehen.
     if (stripos($_SERVER['CONTENT_TYPE'] ?? '', 'application/json') !== 0) {
         respond(415, ['error' => 'type']);
     }
@@ -205,6 +224,7 @@ function handle(): void
 }
 
 ini_set('display_errors', '0');
+allowOrigin();
 if (!is_file(__DIR__ . '/config.php')) {
     respond(503, ['error' => 'unavailable']);
 }

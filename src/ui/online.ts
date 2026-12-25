@@ -8,8 +8,6 @@ export type Sent =
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
-/** Liegt auf dem Webspace neben dem Spiel, siehe public/api. */
-const API_URL = 'api/leaderboard.php';
 const TIMEOUT_MS = 5000;
 const DEVICE_KEY = 'city-trafix.device';
 
@@ -17,7 +15,7 @@ const DEVICE_KEY = 'city-trafix.device';
 export class OnlineLeaderboard {
   constructor(
     private readonly level: Level,
-    private readonly url = API_URL,
+    private readonly url: string,
     private readonly fetcher: Fetch = (url, init) => fetch(url, init),
   ) {}
 

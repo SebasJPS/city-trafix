@@ -33,10 +33,10 @@ let seed = newSeed();
 /** Hinter der Stufenwahl ist schon die Stadt zu sehen, in der es dann losgeht. */
 let game = new Game(seed);
 let hints = new Hints();
-/** GitHub Pages führt kein PHP aus, dort gibt es keine gemeinsame Liste. */
-const hasServer = import.meta.env.MODE !== 'pages';
+/** Leer, wenn es keine gemeinsame Liste gibt, siehe vite.config.ts. */
+const boardUrl = import.meta.env.VITE_LEADERBOARD_URL;
 const boardsOf = (level: Level) =>
-  new Boards(new LocalLeaderboard(level), hasServer ? new OnlineLeaderboard(level) : null);
+  new Boards(new LocalLeaderboard(level), boardUrl ? new OnlineLeaderboard(level, boardUrl) : null);
 const boards: Record<Level, Boards> = { normal: boardsOf('normal'), rushhour: boardsOf('rushhour') };
 let best = loadHighscore();
 let speed: 1 | 3 = 1;
