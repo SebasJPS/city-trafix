@@ -5,14 +5,16 @@ import { Renderer, type Selection } from './render/renderer';
 import { Game, type Result } from './sim/game';
 import { laneFrom, laneTo } from './sim/network';
 import type { LaneId, Level } from './sim/types';
+import { Boards } from './ui/boards';
 import { showBoard, showGameOver, showReward, showStart } from './ui/dialogs';
 import { loadHighscore, saveHighscore, saveOnLeave } from './ui/highscore';
 import { Hints } from './ui/hints';
 import { Hud, type Tool } from './ui/hud';
 import { attachInput, nearestEdge, TOUCH_REACH } from './ui/input';
 import { JunctionPanel } from './ui/junctionPanel';
-import { type Leaderboard, loadName, LocalLeaderboard, saveName } from './ui/leaderboard';
+import { loadName, LocalLeaderboard, saveName } from './ui/leaderboard';
 import { hideToast, REASON_TEXT, showToast } from './ui/messages';
+import { OnlineLeaderboard } from './ui/online';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#city')!;
 const ui = document.querySelector<HTMLElement>('#ui')!;
@@ -25,10 +27,8 @@ let seed = newSeed();
 /** Hinter der Stufenwahl ist schon die Stadt zu sehen, in der es dann losgeht. */
 let game = new Game(seed);
 let hints = new Hints();
-const leaderboards: Record<Level, Leaderboard> = {
-  normal: new LocalLeaderboard('normal'),
-  rushhour: new LocalLeaderboard('rushhour'),
-};
+const boardsOf = (level: Level) => new Boards(new LocalLeaderboard(level), new OnlineLeaderboard(level));
+const boards: Record<Level, Boards> = { normal: boardsOf('normal'), rushhour: boardsOf('rushhour') };
 let best = loadHighscore();
 let speed: 1 | 3 = 1;
 let paused = false;
@@ -67,12 +67,12 @@ function nextCity(): void {
   selection.tool = null;
 }
 
-async function openBoard(): Promise<void> {
+function openBoard(): void {
   if (dialogOpen) return;
   dialogOpen = true;
   panel.close();
-  const [normal, rushhour] = await Promise.all([leaderboards.normal.list(), leaderboards.rushhour.list()]);
-  showBoard(ui, { normal, rushhour }, game.level, () => (dialogOpen = false));
+  const loaded = { normal: boards.normal.load(), rushhour: boards.rushhour.load() };
+  showBoard(ui, loaded, game.level, () => (dialogOpen = false));
 }
 
 function togglePause(): void {
@@ -206,21 +206,20 @@ function followStatus(): void {
     });
     return;
   }
-  void finish();
+  finish();
 }
 
-async function finish(): Promise<void> {
+function finish(): void {
   const { score, week, level } = game;
-  const leaderboard = leaderboards[level];
   const isRecord = score > best;
   saveHighscore(score, level);
   best = Math.max(best, score);
   const board = {
-    entries: await leaderboard.list(),
+    loaded: boards[level].load(),
     name: loadName(),
     enter(name: string) {
       saveName(name);
-      return leaderboard.add({ name, score, week, at: Date.now() });
+      return boards[level].enter(name, score, week);
     },
   };
   showGameOver(ui, { score, best, isRecord, week }, board, {

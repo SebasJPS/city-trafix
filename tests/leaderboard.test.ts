@@ -78,6 +78,7 @@ test('gesperrter Speicher stört nicht', async () => {
 test('Namen werden aufgeräumt, gekürzt und gemerkt', () => {
   expect(cleanName('  Mia \n  Muster ')).toBe('Mia Muster');
   expect(cleanName('   ')).toBe('');
+  expect(cleanName('a\u202eb\u0000c')).toBe('abc'); // unsichtbare Zeichen
   expect(cleanName('abcdefghijklmnopqrstuvwxyz')).toBe('abcdefghijklmnop');
   expect([...cleanName('🚗'.repeat(20))]).toHaveLength(16);
   saveName('Mia');

@@ -477,6 +477,15 @@ button.figure svg {
   background: #efe8da;
 }
 
+.tabs[hidden] {
+  display: none;
+}
+
+.tabs.small {
+  margin-top: 8px;
+  font-size: 14px;
+}
+
 .tabs button {
   padding: 0 18px;
   border-radius: 12px;
@@ -529,6 +538,31 @@ button.figure svg {
   background: #2b7d53;
   color: #fffdf8;
   font-weight: 700;
+}
+
+.enter p {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 14px;
+  color: #6d6555;
+}
+
+.enter p:empty {
+  display: none;
+}
+
+.enter [role='alert'] {
+  color: #a8322a;
+  font-weight: 700;
+}
+
+.enter button:disabled {
+  opacity: 0.6;
+}
+
+.sheet .note {
+  font-size: 14px;
+  color: #6d6555;
 }
 
 .board {

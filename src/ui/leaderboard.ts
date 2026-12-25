@@ -10,7 +10,6 @@ export interface Entry {
   at: number | null;
 }
 
-/** Asynchron, damit später ein Server an die Stelle des Browserspeichers treten kann. */
 export interface Leaderboard {
   /** Beste zuerst */
   list(): Promise<Entry[]>;
@@ -30,8 +29,9 @@ export function rankOf(entries: readonly Entry[], score: number): number | null 
   return score > 0 && rank <= BOARD_SIZE ? rank : null;
 }
 
+/** Ohne unsichtbare Zeichen. Gleiche Regeln wie cleanName auf dem Server. */
 export const cleanName = (raw: string): string =>
-  [...raw.replace(/\s+/g, ' ').trim()].slice(0, NAME_MAX).join('').trim();
+  [...raw.replace(/\s+/g, ' ').replace(/\p{C}+/gu, '').trim()].slice(0, NAME_MAX).join('').trim();
 
 export const loadName = (): string => cleanName(read(NAME_KEY) ?? '');
 export const saveName = (name: string): void => write(NAME_KEY, cleanName(name));
@@ -66,11 +66,15 @@ const ranked = (entries: Entry[]): Entry[] =>
 
 function parse(json: string): Entry[] {
   try {
-    const data: unknown = JSON.parse(json);
-    return Array.isArray(data) ? ranked(data.filter(isEntry)) : [];
+    return parseEntries(JSON.parse(json)) ?? [];
   } catch {
     return [];
   }
+}
+
+/** Gültige Einträge, null wenn es keine Liste ist. */
+export function parseEntries(data: unknown): Entry[] | null {
+  return Array.isArray(data) ? ranked(data.filter(isEntry)) : null;
 }
 
 function isEntry(x: unknown): x is Entry {
@@ -86,7 +90,7 @@ function isEntry(x: unknown): x is Entry {
   );
 }
 
-function read(key: string): string | null {
+export function read(key: string): string | null {
   try {
     return localStorage.getItem(key);
   } catch {
@@ -94,7 +98,7 @@ function read(key: string): string | null {
   }
 }
 
-function write(key: string, value: string): void {
+export function write(key: string, value: string): void {
   try {
     localStorage.setItem(key, value);
   } catch {

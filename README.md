@@ -13,7 +13,7 @@ Ein Verkehrsspiel für den Browser im Stil von Mini Motorways. Die Stadt wächst
 | Auf eine Strasse tippen | Einbahn setzen, nochmals tippen dreht sie um, ein drittes Mal entfernt sie |
 | Strassenmodus, dann ziehen | Eigene Strassenstücke bauen, Antippen entfernt sie |
 | Strasse verbreitern, dann tippen | Macht einen Abschnitt zur Hauptstrasse mit zwei Spuren pro Richtung, nochmals tippen nimmt den Ausbau zurück |
-| Pokal oben rechts | Bestenlisten beider Stufen mit den zehn besten Partien in diesem Browser |
+| Pokal oben rechts | Bestenlisten beider Stufen, von allen und von diesem Gerät |
 | Leertaste, `1`, `2` | Pause, normales Tempo, schnelles Tempo |
 | Mausrad oder zwei Finger, `+`, `-` | Zoomen, Ziehen verschiebt dann die Karte |
 | `0` oder «Ganze Stadt» | Wieder ganz herauszoomen |
@@ -40,5 +40,21 @@ npm run preview  # dist/ lokal ansehen
 - `src/render`: Darstellung auf dem Canvas.
 - `src/ui`: Bedienung und Texte.
 - Mit `?stress=200` spult der Entwicklungsserver vor, bis 200 Autos fahren.
+
+## Online-Bestenliste
+
+Das Spiel ist eine statische Website, nur die gemeinsame Bestenliste braucht PHP (ab 7.4) und MySQL oder MariaDB. Ohne Server zeigt das Spiel die Liste dieses Geräts.
+
+1. `npm run build` und den Inhalt von `dist/` auf den Webspace laden.
+2. Dort im Ordner `api` die Datei `config.example.php` als `config.php` kopieren und die Zugangsdaten der Datenbank eintragen. Sie gehört nur auf den Server, nicht ins Repository.
+3. Die Tabellen `trafix_scores` und `trafix_names` entstehen beim ersten Eintrag. Unerwünschte Einträge löschst du dort mit phpMyAdmin.
+
+Gespeichert werden Name, Fahrten, Woche, Stufe, Zeitpunkt und ein Hash der zufälligen Gerätekennung. Ein Name gehört dem Gerät, das ihn zuerst einträgt.
+
+Das Skript prüfst du gegen einen laufenden Server mit leerer Datenbank:
+
+```bash
+TRAFIX_API=http://127.0.0.1:8080/api/leaderboard.php npx vitest run tests/server.test.ts
+```
 
 Entwurf und Umsetzungsplan liegen in `docs/superpowers`.

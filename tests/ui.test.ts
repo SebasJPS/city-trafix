@@ -7,6 +7,7 @@ import { mainArms } from '../src/sim/junctions';
 import { laneBetween, Network, nodeAt } from '../src/sim/network';
 import { showBoard, showGameOver, showReward, showStart } from '../src/ui/dialogs';
 import { Hud } from '../src/ui/hud';
+import type { Entered, Loaded } from '../src/ui/boards';
 import type { Entry } from '../src/ui/leaderboard';
 import { JunctionPanel } from '../src/ui/junctionPanel';
 import { hideToast, REASON_TEXT, showToast } from '../src/ui/messages';
@@ -194,37 +195,43 @@ test('die Leertaste wählt keine Belohnung, wenn der Dialog gerade erscheint', (
 describe('Bestenliste', () => {
   const entry = (name: string, score: number): Entry => ({ name, score, week: 4, at: Date.UTC(2026, 11, 25, 12) });
   const rows = () => [...root.querySelectorAll('.board tbody tr')].map((r) => r.textContent!.replace(/\s+/g, ' ').trim());
-  const over = (entries: Entry[], score: number, name = '') => {
+  const full = Array.from({ length: 10 }, (_, i) => entry(`P${i}`, 100 - i));
+  const settle = () => new Promise((done) => setTimeout(done));
+  const over = async (loaded: Loaded, score: number, name = '', result?: Entered) => {
     const again = vi.fn();
     const change = vi.fn();
-    const enter = vi.fn(async (n: string) => [entry(n, score), ...entries]);
-    showGameOver(root, { score, best: 50, isRecord: false, week: 3 }, { entries, name, enter }, { again, change });
+    const enter = vi.fn(async (n: string): Promise<Entered> => result ?? { ok: true, entries: [entry(n, score), ...loaded.local], rank: 1, note: '' });
+    showGameOver(root, { score, best: 50, isRecord: false, week: 3 }, { loaded: Promise.resolve(loaded), name, enter }, { again, change });
+    await settle();
     return { again, change, enter };
   };
+  const offline = (local: Entry[] = []): Loaded => ({ online: null, local });
   const submit = (name: string) => {
     root.querySelector<HTMLInputElement>('input[name="name"]')!.value = name;
     root.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-    return Promise.resolve().then(() => {});
+    return settle();
   };
 
-  test('Spielende zeigt Punkte, Bestwert und Neustart, auch ohne Eintrag', () => {
-    const { again, enter } = over([], 42);
+  test('Spielende zeigt Punkte, Bestwert und Neustart sofort, auch wenn der Server hängt', () => {
+    const again = vi.fn();
+    const board = { loaded: new Promise<Loaded>(() => {}), name: '', enter: vi.fn() };
+    showGameOver(root, { score: 42, best: 50, isRecord: false, week: 3 }, board, { again, change: vi.fn() });
     expect(root.textContent).toContain('42');
     expect(root.textContent).toContain('Bestwert: 50');
     click('[data-action="again"]');
     expect(again).toHaveBeenCalledOnce();
-    expect(enter).not.toHaveBeenCalled();
+    expect(board.enter).not.toHaveBeenCalled();
   });
 
-  test('nach dem Ende lässt sich die Stufe wechseln', () => {
-    const { again, change } = over([], 42);
+  test('nach dem Ende lässt sich die Stufe wechseln', async () => {
+    const { again, change } = await over(offline(), 42);
     click('[data-action="change"]');
     expect(change).toHaveBeenCalledOnce();
     expect(again).not.toHaveBeenCalled();
   });
 
   test('eine gute Partie lässt sich mit dem gemerkten Namen eintragen und ist dann hervorgehoben', async () => {
-    const { again, enter } = over([entry('Ben', 30)], 42, 'Mia');
+    const { again, enter } = await over(offline([entry('Ben', 30)]), 42, 'Mia');
     expect(root.textContent).toContain('Platz 1');
     expect(root.querySelector<HTMLInputElement>('input[name="name"]')!.value).toBe('Mia');
     await submit('  Mia   M ');
@@ -235,24 +242,63 @@ describe('Bestenliste', () => {
     expect(again).not.toHaveBeenCalled();
   });
 
+  test('ein schneller zweiter Klick trägt nicht doppelt ein', async () => {
+    const { enter } = await over(offline(), 42, 'Mia');
+    void submit('Mia');
+    await submit('Mia');
+    expect(enter).toHaveBeenCalledOnce();
+  });
+
+  test('vor dem Eintrag in die gemeinsame Liste steht, dass alle ihn sehen', async () => {
+    await over({ online: [entry('Ben', 90)], local: [] }, 42);
+    expect(root.textContent).toContain('Platz 2 von allen');
+    expect(root.querySelector('form')!.textContent).toContain('für alle sichtbar');
+  });
+
+  test('reicht es nur auf diesem Gerät, steht auch das da', async () => {
+    await over({ online: full, local: [] }, 42);
+    expect(root.textContent).toContain('Platz 1 auf diesem Gerät');
+    expect(root.querySelector('form')!.textContent).not.toContain('für alle sichtbar');
+  });
+
+  test('ein vergebener Name lässt sich ändern', async () => {
+    const { enter } = await over({ online: [], local: [] }, 42, 'Mia', { ok: false, message: 'Der Name ist vergeben.' });
+    await submit('Mia');
+    expect(root.querySelector('form [role="alert"]')!.textContent).toBe('Der Name ist vergeben.');
+    await submit('Mia 2');
+    expect(enter).toHaveBeenCalledTimes(2);
+  });
+
+  test('ein Hinweis zum Eintrag steht bei der Liste', async () => {
+    await over({ online: [], local: [] }, 42, 'Mia', { ok: true, entries: [entry('Mia', 42)], rank: 1, note: 'Nur hier.' });
+    await submit('Mia');
+    expect(root.textContent).toContain('Nur hier.');
+    expect(rows()).toHaveLength(1);
+  });
+
   test('ohne Namen wird nichts eingetragen', async () => {
-    const { enter } = over([], 42);
+    const { enter } = await over(offline(), 42);
     await submit('   ');
     expect(enter).not.toHaveBeenCalled();
     expect(root.querySelector('form')).not.toBeNull();
   });
 
-  test('ausserhalb der Top 10 erscheint gleich die Liste', () => {
-    over(Array.from({ length: 10 }, (_, i) => entry(`P${i}`, 100 - i)), 42);
+  test('ausserhalb beider Listen erscheint gleich die Liste', async () => {
+    await over({ online: full, local: full }, 42);
     expect(root.querySelector('form')).toBeNull();
     expect(rows()).toHaveLength(10);
     expect(root.querySelector('.board .own')).toBeNull();
   });
 
-  test('Namen sind reiner Text, alte Bestwerte haben weder Woche noch Datum', () => {
+  const show = async (normal: Loaded, rushhour: Loaded = offline(), level: 'normal' | 'rushhour' = 'normal') => {
     const close = vi.fn();
-    const normal = [entry('<img src=x>', 9), { name: 'Bisher', score: 5, week: null, at: null }];
-    showBoard(root, { normal, rushhour: [] }, 'normal', close);
+    showBoard(root, { normal: Promise.resolve(normal), rushhour: Promise.resolve(rushhour) }, level, close);
+    await settle();
+    return close;
+  };
+
+  test('Namen sind reiner Text, alte Bestwerte haben weder Woche noch Datum', async () => {
+    const close = await show(offline([entry('<img src=x>', 9), { name: 'Bisher', score: 5, week: null, at: null }]));
     expect(root.querySelector('img')).toBeNull();
     expect(rows()).toEqual(['1 <img src=x> 9 4 25.12.26', '2 Bisher 5 – –']);
     click('[data-action="close"]');
@@ -260,16 +306,32 @@ describe('Bestenliste', () => {
     expect(root.querySelector('.dialog')).toBeNull();
   });
 
-  test('jede Stufe hat ihre eigene Liste, Umschalten schliesst nicht', () => {
-    showBoard(root, { normal: [entry('Mia', 9)], rushhour: [entry('Ben', 7)] }, 'rushhour', () => {});
+  test('jede Stufe hat ihre eigene Liste, Umschalten schliesst nicht', async () => {
+    await show(offline([entry('Mia', 9)]), offline([entry('Ben', 7)]), 'rushhour');
     expect(rows()).toEqual(['1 Ben 7 4 25.12.26']);
     click('[data-tab="normal"]');
+    await settle();
     expect(rows()).toEqual(['1 Mia 9 4 25.12.26']);
     expect(root.querySelector('[data-tab="normal"]')!.getAttribute('aria-pressed')).toBe('true');
   });
 
-  test('leere Liste erklärt sich', () => {
-    showBoard(root, { normal: [], rushhour: [] }, 'normal', () => {});
+  test('zuerst die Liste von allen, die eigene ist einen Klick entfernt', async () => {
+    await show({ online: [entry('Zoë', 80)], local: [entry('Mia', 9)] });
+    expect(rows()).toEqual(['1 Zoë 80 4 25.12.26']);
+    click('[data-tab="local"]');
+    await settle();
+    expect(rows()).toEqual(['1 Mia 9 4 25.12.26']);
+  });
+
+  test('ohne Verbindung gibt es nur die eigene Liste und einen Hinweis', async () => {
+    await show(offline([entry('Mia', 9)]));
+    expect(rows()).toHaveLength(1);
+    expect(root.querySelector<HTMLElement>('[data-scope]')!.hidden).toBe(true);
+    expect(root.textContent).toContain('Keine Verbindung');
+  });
+
+  test('leere Liste erklärt sich', async () => {
+    await show(offline());
     expect(root.querySelector('.board')).toBeNull();
     expect(root.textContent).toContain('Noch keine Einträge');
   });
