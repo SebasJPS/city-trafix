@@ -2,28 +2,85 @@ import { PIN_LIMIT } from '../sim/config';
 import type { Color } from '../sim/types';
 import type { Pen } from './pen';
 import type { Point } from './pose';
-import { INK, LINE, PAINT, SIGNAL, SYMBOL } from './theme';
+import { chance } from './scenery';
+import { type Corner, lift, square, up, walls } from './solid';
+import { INK, LINE, PAINT, SHADOW, shade, SIGNAL, SYMBOL, WALL, WINDOW } from './theme';
 import type { Waiting } from './waiting';
 
-/** Kleines Haus: ein Umriss in der Farbe seines Ziels. Es bleibt im Feld, sonst verdeckte es Autos dahinter. */
+const HOUSE = { r: 0.26, wall: 0.17, roof: 0.22, eave: 0.31 } as const;
+const SHOP_R = 0.4;
+/** Höhe der Ziele. Höhere würden die Strasse dahinter verdecken. */
+const SHOP_H: Record<Color, number> = { green: 0.18, blue: 0.3, red: 0.42, yellow: 0.5, purple: 0.62 };
+
+/** Schatten auf der Wiese, nach rechts */
+export function drawBuildingShadow(pen: Pen, kind: 'house' | 'dest', color: Color, { x, y }: Point): void {
+  const [r, h] = kind === 'house' ? [HOUSE.r, HOUSE.wall + HOUSE.roof / 2] : [SHOP_R, SHOP_H[color]];
+  const [dx, dy] = [h * 0.8, h * 0.2];
+  pen.shape(
+    [[x - r, y + r], [x - r, y - r], [x + r, y - r], [x + r + dx, y - r + dy], [x + r + dx, y + r + dy], [x + r, y + r]],
+    SHADOW,
+  );
+}
+
+/** Kleines Haus mit Giebeldach in der Farbe seines Ziels. Der First zeigt je nach Feld in eine der zwei Richtungen. */
 export function drawHouse(pen: Pen, color: Color, { x, y }: Point): void {
-  pen.shape([[x, y - 0.38], [x + 0.3, y - 0.1], [x + 0.3, y + 0.32], [x - 0.3, y + 0.32], [x - 0.3, y - 0.1]], PAINT[color]);
-  drawPictogram(pen, color, { x, y: y + 0.08 }, 0.17, SYMBOL[color], PAINT[color]);
+  const { r, wall, roof, eave } = HOUSE;
+  const paint = PAINT[color];
+  const turned = chance(Math.floor(x), Math.floor(y), 7) < 0.5;
+  /** `along` läuft auf dem First, `out` quer dazu nach vorne. */
+  const at = (along: number, out: number, h: number): Corner => up(turned ? [x + out, y + along] : [x + along, y + out], h);
+  walls(pen, x, y, r, wall, WALL);
+  // Giebel über der Wand, die quer zum First steht
+  pen.shape([at(r, -r, wall), at(r, r, wall), at(r, 0, wall + roof)], shade(WALL, turned ? -0.05 : -0.19));
+  const slope = (side: number, color: string) =>
+    pen.shape([at(-eave, side * eave, wall), at(eave, side * eave, wall), at(eave, 0, wall + roof), at(-eave, 0, wall + roof)], color);
+  slope(-1, shade(paint, 0.28));
+  slope(1, turned ? shade(paint, -0.14) : paint);
+  // Das Zeichen liegt auf der vorderen Dachfläche.
+  const { ctx } = pen;
+  const middle = at(0, eave / 2, wall + roof / 2);
+  const rise = -(eave + roof);
+  ctx.save();
+  if (turned) ctx.transform(0, -1, -rise / eave, roof / eave, middle[0], middle[1]);
+  else ctx.transform(1, 0, roof / eave, -rise / eave, middle[0], middle[1]);
+  drawPictogram(pen, color, { x: 0, y: 0 }, 0.13, SYMBOL[color], paint);
+  ctx.restore();
 }
 
-/** Ziel als grosses Schild. Darunter ist Platz für die Warteleiste. */
+/** Ziel als Gebäude mit Fenstern, auf dem Dach sein Zeichen. */
 export function drawShop(pen: Pen, color: Color, { x, y }: Point): void {
-  pen.box(x - 0.46, y - 0.48, 0.92, 0.74, 0.1, PAINT[color]);
-  drawPictogram(pen, color, { x, y: y - 0.11 }, 0.26, SYMBOL[color], PAINT[color]);
+  const [r, h, paint] = [SHOP_R, SHOP_H[color], PAINT[color]];
+  walls(pen, x, y, r, h, WALL);
+  for (let z = 0.08; z < h - 0.12; z += 0.17) {
+    for (const u of [-0.24, 0, 0.24]) {
+      const pane = (from: Corner, to: Corner, color: string) => pen.shape([up(from, z), up(to, z), up(to, z + 0.09), up(from, z + 0.09)], color);
+      pane([x + u - 0.075, y + r], [x + u + 0.075, y + r], WINDOW);
+      pane([x + r, y + u - 0.075], [x + r, y + u + 0.075], shade(WINDOW, -0.16));
+    }
+  }
+  // Dachkante, damit die Farbe auch von der Seite zu sehen ist
+  walls(pen, x - h + 0.07, y - h + 0.07, r + 0.02, 0.07, paint);
+  pen.shape(lift(square(x, y, r + 0.02), h), paint);
+  drawPictogram(pen, color, { x: x - h, y: y - h }, 0.27, SYMBOL[color], paint);
 }
 
-const LEVEL_PAINT = { calm: INK, busy: '#ef9400', over: SIGNAL.red } as const;
+const LEVEL_PAINT = { calm: INK, busy: '#ff951a', over: SIGNAL.red } as const;
 
-/** Füllt sich mit jeder wartenden Fahrt, unter dem Ziel mit der Mitte `c`. */
+/** Füllt sich mit jeder wartenden Fahrt. Sie steht vor dem Ziel mit der Mitte `c`. */
 export function drawWaitBar(pen: Pen, c: Point, w: Waiting): void {
-  const [x, y, width, height] = [c.x - 0.46, c.y + 0.31, 0.92, 0.15];
-  pen.box(x, y, width, height, 0.05, LINE);
-  if (w.filled > 0) pen.box(x, y, (width * w.filled) / PIN_LIMIT, height, 0.05, LEVEL_PAINT[w.level]);
+  pen.upright(barAt(c), () => {
+    pen.box(-0.42, -0.08, 0.84, 0.16, 0.08, LINE);
+    if (w.filled > 0) pen.box(-0.39, -0.05, Math.max(0.1, (0.78 * w.filled) / PIN_LIMIT), 0.1, 0.05, LEVEL_PAINT[w.level]);
+  });
+}
+
+/** Bodenpunkt unter der Mitte der Warteleiste, an der vorderen Hausecke, damit sie nicht auf die Strasse ragt */
+export const barAt = (c: Point): Point => ({ x: c.x + 0.37, y: c.y + 0.37 });
+
+/** Roter Boden um ein überfülltes Ziel, er pulsiert. */
+export function drawAlarm(pen: Pen, { x, y }: Point, time: number): void {
+  const r = 0.56 + 0.05 * Math.sin(time * 6);
+  pen.box(x - r, y - r, 2 * r, 2 * r, 0.14, SIGNAL.red);
 }
 
 /** Café, Bad, Schule, Park oder Kino. So ist jede Farbe auch ohne Farbsehen erkennbar. */

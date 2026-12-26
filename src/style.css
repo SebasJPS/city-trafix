@@ -2,8 +2,19 @@
   box-sizing: border-box;
 }
 
-html {
+:root {
   color-scheme: light;
+  --grass: #d5e6cc;
+  --ink: #1d2433;
+  --card: #ffffff;
+  --glass: rgb(255 255 255 / 0.9);
+  --muted: #5b6678;
+  --soft: #eef1f5;
+  --soft-hover: #e1e6ee;
+  --line: #dce1e9;
+  --good: #0b7a50;
+  --bad: #c92f38;
+  --float: 0 6px 24px rgb(40 60 50 / 0.16);
 }
 
 html,
@@ -11,9 +22,10 @@ body {
   height: 100%;
   margin: 0;
   overflow: hidden;
-  background: #b7d8a0;
-  color: #3a2a18;
-  font: 500 16px/1.4 ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, sans-serif;
+  background: var(--grass);
+  color: var(--ink);
+  font: 500 16px/1.4 system-ui, 'Segoe UI Variable', 'Segoe UI', Roboto, sans-serif;
+  letter-spacing: -0.01em;
 }
 
 #city {
@@ -48,7 +60,7 @@ button {
 button:focus-visible,
 [role='button']:focus-visible,
 input:focus-visible {
-  outline: 3px solid #10305c;
+  outline: 3px solid #1d5fe0;
   outline-offset: 2px;
 }
 
@@ -80,26 +92,24 @@ input:focus-visible {
   padding-bottom: calc(12px + env(safe-area-inset-bottom));
 }
 
-.figure,
-.week {
-  padding: 6px 14px;
-  border-radius: 12px;
-  background: #fff8ea;
-}
-
 .figure {
   flex-shrink: 0;
   min-width: 84px;
+  padding: 6px 14px 7px;
+  border-radius: 16px;
   line-height: 1.1;
 }
 
 .figure span {
   display: block;
   font-size: 13px;
+  color: #46515f;
 }
 
 .figure b {
-  font-size: 24px;
+  font-size: 26px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
 }
 
@@ -107,27 +117,39 @@ input:focus-visible {
   text-align: right;
 }
 
+.figure,
+.week,
+.order,
+.overview,
+.stocks,
+.tool,
+.speeds {
+  background: var(--glass);
+  box-shadow: var(--float);
+}
+
 .week {
-  padding: 6px 14px 9px;
+  padding: 9px 18px 12px;
+  border-radius: 16px;
   text-align: center;
   text-wrap: balance;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 650;
 }
 
-.bar {
-  width: clamp(80px, 18vw, 180px);
-  height: 6px;
-  margin: 5px auto 0;
-  border-radius: 3px;
-  background: #e6d9bf;
-  overflow: hidden;
+/* Ein Strich pro Woche */
+.weeks {
+  display: flex;
+  gap: 4px;
+  width: clamp(120px, 18vw, 216px);
+  margin-top: 8px;
 }
 
-.bar i {
-  display: block;
-  height: 100%;
-  width: 0;
-  background: #3a2a18;
+.weeks i {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--ink) var(--fill), #cfd6df var(--fill));
 }
 
 .stocks,
@@ -135,9 +157,8 @@ input:focus-visible {
 .speeds {
   display: flex;
   align-items: center;
-  height: 56px;
-  border-radius: 18px;
-  background: #fff8ea;
+  height: 54px;
+  border-radius: 17px;
 }
 
 .stocks {
@@ -147,6 +168,7 @@ input:focus-visible {
 
 .stock,
 .tool {
+  font-size: 15px;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -155,7 +177,7 @@ input:focus-visible {
 
 .stock.empty,
 .tool.empty {
-  color: #7d6a50;
+  color: var(--muted);
 }
 
 .stock svg,
@@ -184,7 +206,7 @@ input:focus-visible {
 }
 
 .hud button[aria-pressed='true'] {
-  background: #cf3526;
+  background: var(--ink);
   color: #fff;
 }
 
@@ -197,7 +219,6 @@ input:focus-visible {
   gap: 8px;
   padding: 0 14px 0 10px;
   border-radius: 14px;
-  background: #fff8ea;
   font-size: 14px;
 }
 
@@ -221,7 +242,7 @@ button.figure svg {
 
 .order {
   position: fixed;
-  top: calc(76px + env(safe-area-inset-top));
+  top: calc(82px + env(safe-area-inset-top));
   left: 50%;
   display: flex;
   align-items: center;
@@ -229,9 +250,8 @@ button.figure svg {
   width: max-content;
   max-width: calc(100vw - 32px);
   padding: 5px 14px 5px 10px;
-  border-radius: 12px;
-  background: #fff8ea;
-  font-size: 15px;
+  border-radius: 999px;
+  font-size: 14px;
   transform: translateX(-50%);
   pointer-events: none;
 }
@@ -244,7 +264,7 @@ button.figure svg {
   flex-shrink: 0;
   width: 18px;
   height: 18px;
-  color: #1c5fb0;
+  color: var(--ink);
 }
 
 .order b {
@@ -257,11 +277,11 @@ button.figure svg {
 }
 
 .order.failed {
-  color: #6b5842;
+  color: var(--muted);
 }
 
 .order.failed svg {
-  color: #b92c1f;
+  color: var(--bad);
 }
 
 /* Sterne */
@@ -273,7 +293,7 @@ button.figure svg {
 }
 
 .stars i {
-  color: #a08a68;
+  color: #9aa5b5;
 }
 
 .stars svg {
@@ -284,11 +304,11 @@ button.figure svg {
 }
 
 .stars .full {
-  color: #a86d00;
+  color: #c98900;
 }
 
 .stars .full svg {
-  fill: #ffc21a;
+  fill: #ffb70f;
 }
 
 .sheet > .stars {
@@ -332,12 +352,12 @@ button.figure svg {
 
 :is(.reasons, .sheet) .yes > svg {
   flex-shrink: 0;
-  color: #1a7d43;
+  color: var(--good);
 }
 
 :is(.reasons, .sheet) .no > svg {
   flex-shrink: 0;
-  color: #b92c1f;
+  color: var(--bad);
 }
 
 .next {
@@ -345,13 +365,13 @@ button.figure svg {
   gap: 2px;
   margin-top: 16px;
   padding: 12px;
-  border: 2px solid #e6d3ad;
+  border: 2px solid var(--line);
   border-radius: 14px;
 }
 
 .next > span {
   font-size: 14px;
-  color: #6b5842;
+  color: var(--muted);
 }
 
 .next .bonus {
@@ -368,8 +388,8 @@ button.figure svg {
   width: 268px;
   padding: 14px;
   border-radius: 20px;
-  background: #fff8ea;
-  box-shadow: 0 8px 28px rgb(40 50 20 / 0.35);
+  background: var(--card);
+  box-shadow: 0 12px 40px rgb(29 36 51 / 0.22);
   max-height: calc(100vh - 168px);
   overflow: auto;
 }
@@ -380,7 +400,7 @@ button.figure svg {
   right: 6px;
   display: grid;
   place-items: center;
-  color: #6b5842;
+  color: var(--muted);
 }
 
 .options button {
@@ -403,13 +423,13 @@ button.figure svg {
 }
 
 .options button[aria-pressed='true'] {
-  background: #f1e2c4;
-  font-weight: 700;
+  background: var(--soft);
+  font-weight: 650;
 }
 
 .options button:disabled {
   cursor: default;
-  color: #7d6a50;
+  color: var(--muted);
 }
 
 .options button:disabled svg {
@@ -424,7 +444,7 @@ button.figure svg {
   margin-top: 12px;
   padding: 0 12px;
   border-radius: 12px;
-  background: #dce8f0;
+  background: #e3edff;
   text-align: left;
   font-variant-numeric: tabular-nums;
 }
@@ -443,15 +463,15 @@ button.figure svg {
 
 .patrol:disabled {
   cursor: default;
-  background: #f1e2c4;
-  color: #6b5842;
+  background: var(--soft);
+  color: var(--muted);
 }
 
 .alert {
   margin: 12px 0 0;
   padding: 8px 12px;
   border-radius: 12px;
-  background: #fbdcd8;
+  background: #ffe3e3;
   font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
@@ -459,7 +479,7 @@ button.figure svg {
 .hint {
   margin: 10px 12px 0;
   font-size: 14px;
-  color: #6b5842;
+  color: var(--muted);
 }
 
 .sketch {
@@ -468,7 +488,7 @@ button.figure svg {
 }
 
 .sketch rect {
-  fill: #e6d3ad;
+  fill: var(--line);
 }
 
 .sketch g {
@@ -476,24 +496,24 @@ button.figure svg {
 }
 
 .sketch circle {
-  fill: #fff8ea;
+  fill: var(--card);
 }
 
 .sketch .on.rightOfWay circle {
-  fill: #e4412f;
+  fill: #f0424a;
 }
 
 .sketch .on.priority circle {
-  fill: #f0b429;
+  fill: #ffb70f;
 }
 
 .sketch .on rect {
-  fill: #c9a56c;
+  fill: #aab4c3;
 }
 
 .slider {
   display: grid;
-  grid-template-columns: 78px 1fr 40px;
+  grid-template-columns: 24px 1fr 40px;
   align-items: center;
   gap: 8px;
   min-height: 44px;
@@ -510,7 +530,7 @@ button.figure svg {
   width: 100%;
   height: 44px;
   margin: 0;
-  accent-color: #1a7d43;
+  accent-color: var(--good);
 }
 
 /* Dialoge und Hinweise */
@@ -522,7 +542,7 @@ button.figure svg {
   place-items: center;
   padding: 16px;
   overflow: auto;
-  background: rgb(96 128 76 / 0.62);
+  background: rgb(29 36 51 / 0.38);
 }
 
 .sheet {
@@ -530,8 +550,8 @@ button.figure svg {
   width: min(460px, 100%);
   padding: 28px;
   border-radius: 28px;
-  background: #fff8ea;
-  box-shadow: 0 12px 40px rgb(40 50 20 / 0.4);
+  background: var(--card);
+  box-shadow: 0 20px 60px rgb(29 36 51 / 0.3);
   text-align: center;
 }
 
@@ -567,9 +587,9 @@ button.figure svg {
   padding: 0 28px;
   height: 52px;
   border-radius: 16px;
-  background: #cf3526;
+  background: var(--ink);
   color: #fff;
-  font-weight: 700;
+  font-weight: 650;
 }
 
 .cards {
@@ -586,11 +606,11 @@ button.figure svg {
   min-height: 130px;
   padding: 16px 12px;
   border-radius: 18px;
-  background: #f1e2c4;
+  background: var(--soft);
 }
 
 .card:hover {
-  background: #e9d5ac;
+  background: var(--soft-hover);
 }
 
 .level {
@@ -611,8 +631,8 @@ button.figure svg {
   padding: 0 18px;
   height: 52px;
   border-radius: 16px;
-  background: #f1e2c4;
-  font-weight: 700;
+  background: var(--soft);
+  font-weight: 650;
 }
 
 .tabs {
@@ -621,7 +641,7 @@ button.figure svg {
   margin-top: 14px;
   padding: 4px;
   border-radius: 16px;
-  background: #f1e2c4;
+  background: var(--soft);
 }
 
 .tabs[hidden] {
@@ -639,7 +659,7 @@ button.figure svg {
 }
 
 .tabs button[aria-pressed='true'] {
-  background: #1c5fb0;
+  background: var(--ink);
   color: #fff;
 }
 
@@ -647,7 +667,7 @@ button.figure svg {
   display: grid;
   justify-items: center;
   gap: 4px;
-  font-weight: 700;
+  font-weight: 650;
 }
 
 .final b {
@@ -665,14 +685,14 @@ button.figure svg {
 
 .enter label {
   grid-column: 1 / -1;
-  font-weight: 700;
+  font-weight: 650;
 }
 
 .enter input {
   min-width: 0;
   height: 48px;
   padding: 0 14px;
-  border: 2px solid #b98548;
+  border: 2px solid #9aa5b5;
   border-radius: 14px;
   background: #fff;
   color: inherit;
@@ -682,16 +702,16 @@ button.figure svg {
 .enter button {
   padding: 0 18px;
   border-radius: 14px;
-  background: #1a7d43;
-  color: #fff8ea;
-  font-weight: 700;
+  background: var(--good);
+  color: var(--card);
+  font-weight: 650;
 }
 
 .enter p {
   grid-column: 1 / -1;
   margin: 0;
   font-size: 14px;
-  color: #6b5842;
+  color: var(--muted);
 }
 
 .enter p:empty {
@@ -699,8 +719,8 @@ button.figure svg {
 }
 
 .enter [role='alert'] {
-  color: #a8322a;
-  font-weight: 700;
+  color: var(--bad);
+  font-weight: 650;
 }
 
 .enter button:disabled {
@@ -709,7 +729,7 @@ button.figure svg {
 
 .sheet .note {
   font-size: 14px;
-  color: #6b5842;
+  color: var(--muted);
 }
 
 .board {
@@ -724,7 +744,7 @@ button.figure svg {
 .board th {
   font-size: 13px;
   font-weight: 500;
-  color: #6b5842;
+  color: var(--muted);
 }
 
 .board th,
@@ -738,8 +758,8 @@ button.figure svg {
 }
 
 .board .own {
-  background: #f6e3b0;
-  font-weight: 700;
+  background: #fff0c9;
+  font-weight: 650;
 }
 
 .toast {
@@ -751,8 +771,8 @@ button.figure svg {
   max-width: calc(100vw - 32px);
   padding: 10px 18px;
   border-radius: 14px;
-  background: #3a2a18;
-  color: #fff8ea;
+  background: var(--ink);
+  color: var(--card);
   transform: translate(-50%, 8px);
   opacity: 0;
   pointer-events: none;
@@ -828,13 +848,24 @@ button.figure svg {
 
   .figure {
     min-width: 0;
-    padding: 4px 8px;
+    padding: 4px 9px 5px;
+    border-radius: 14px;
+  }
+
+  .figure b {
+    font-size: 21px;
   }
 
   .week {
-    padding: 5px 8px 7px;
-    font-size: 14px;
+    padding: 7px 12px 9px;
+    font-size: 13px;
     line-height: 1.2;
+  }
+
+  .weeks {
+    width: auto;
+    gap: 3px;
+    margin-top: 6px;
   }
 
   .sheet {
@@ -922,9 +953,12 @@ button.figure svg {
     line-height: 1.2;
   }
 
-  .bar {
-    height: 4px;
-    margin: 2px auto 3px;
+  .weeks {
+    margin: 3px auto;
+  }
+
+  .weeks i {
+    height: 3px;
   }
 
   .stocks,
@@ -1031,6 +1065,6 @@ button.figure svg {
   width: fit-content;
   margin: 8px auto -8px;
   padding: 10px 16px;
-  color: #6b5842;
+  color: var(--muted);
   font-size: 15px;
 }

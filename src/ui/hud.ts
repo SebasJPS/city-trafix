@@ -1,3 +1,4 @@
+import { GOAL_WEEKS } from '../sim/config';
 import type { Game } from '../sim/game';
 import { progressOf } from '../sim/orders';
 import type { Item } from '../sim/rewards';
@@ -54,7 +55,7 @@ export class Hud {
     this.top.className = 'hud hud-top';
     this.top.innerHTML = `
       <div class="figure"><span>${text.score}</span><b data-hud="score">0</b></div>
-      <div class="week"><span data-hud="week"></span><div class="bar"><i data-hud="progress"></i></div></div>
+      <div class="week"><span data-hud="week"></span><div class="weeks"></div></div>
       <button class="figure right" data-action="board" title="${t().board.title}">${TROPHY_ICON}<span>${text.best}</span><b data-hud="best">0</b></button>`;
     const board = this.top.querySelector<HTMLButtonElement>('[data-action="board"]')!;
     board.addEventListener('click', () => {
@@ -107,7 +108,7 @@ export class Hud {
     this.set(this.top, 'score', String(game.score));
     this.set(this.top, 'best', String(Math.max(state.best, game.score)));
     this.set(this.top, 'week', t().hud.week(game.week, game.level));
-    this.top.querySelector<HTMLElement>('[data-hud="progress"]')!.style.width = `${progress}%`;
+    this.showWeeks(game.week, progress);
     for (const item of [...STOCK, 'road', 'widen'] as const) {
       const b = this.bottom.querySelector<HTMLElement>(`[data-stock="${item}"]`)!;
       b.textContent = String(game.inventory[item]);
@@ -119,6 +120,16 @@ export class Hud {
     this.press('road', state.tool === 'road');
     this.press('widen', state.tool === 'widen');
     this.overview.hidden = !state.zoomed;
+  }
+
+  /** Ein Abschnitt pro Woche bis zum Ziel, danach nur noch die laufende */
+  private showWeeks(week: number, progress: number): void {
+    const place = this.top.querySelector('.weeks')!;
+    const [count, now] = week > GOAL_WEEKS ? [1, 1] : [GOAL_WEEKS, week];
+    if (place.childElementCount !== count) place.innerHTML = '<i></i>'.repeat(count);
+    for (const [i, part] of [...place.children].entries()) {
+      (part as HTMLElement).style.setProperty('--fill', `${i + 1 < now ? 100 : i + 1 === now ? progress : 0}%`);
+    }
   }
 
   private set(bar: HTMLElement, name: string, text: string): void {

@@ -47,6 +47,17 @@ export class Pen {
     this.ctx.fill();
   }
 
+  /** Zeichnet aufrecht statt flach auf dem Boden. Darin ist der Bodenpunkt `p` der Nullpunkt. */
+  upright(p: Point, draw: () => void): void {
+    const { ctx } = this;
+    const m = ctx.getTransform();
+    const scale = Math.hypot(m.a, m.b);
+    ctx.save();
+    ctx.setTransform(scale, 0, 0, scale, m.a * p.x + m.c * p.y + m.e, m.b * p.x + m.d * p.y + m.f);
+    draw();
+    ctx.restore();
+  }
+
   polygon(p: Point, sides: number, r: number, color: string, turn: number): void {
     const corners = Array.from({ length: sides }, (_, i) => {
       const a = turn + (i * 2 * Math.PI) / sides;

@@ -32,6 +32,8 @@ Beim Start wählst du die Stufe:
 - **Normal**: Du regelst den wachsenden Verkehr.
 - **Rushhour**: Treffen an einer Kreuzung ohne klare Regel viele Autos aufeinander, steigt die Unfallgefahr. Zuerst erscheint ein Warnzeichen, dann kracht es und die Kreuzung ist 20 Sekunden lang blockiert, auf Hauptstrassen nur zum Teil. Ampel, Vorfahrt, Stopp und Kreisel senken die Gefahr deutlich, eine Streife räumt dreimal so schnell.
 
+Wo Autos länger stehen, färbt sich die Strasse orange und dann rot.
+
 Umbauen geht auch in der Pause. Nach jeder Woche wählst du eine von zwei Belohnungen.
 
 ## Ziel

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { bushAt } from '../src/render/scenery';
+import { heatPaint, heatTarget } from '../src/render/heat';
+import { hidesStreet, treeAt } from '../src/render/scenery';
 import { waiting } from '../src/render/waiting';
 import { PIN_LIMIT } from '../src/sim/config';
 import { laneBetween, Network, nodeAt } from '../src/sim/network';
@@ -23,12 +24,12 @@ describe('Warteleiste', () => {
   });
 });
 
-describe('Büsche', () => {
+describe('Bäume', () => {
   const cells = Array.from({ length: 1600 }, (_, i) => [(i % 40) - 4, Math.floor(i / 40) - 8] as const);
-  const bushes = cells.map(([x, y]) => ({ x, y, bush: bushAt(x, y) }));
+  const bushes = cells.map(([x, y]) => ({ x, y, bush: treeAt(x, y) }));
 
   test('jedes Feld sieht immer gleich aus', () => {
-    for (const { x, y, bush } of bushes) expect(bushAt(x, y)).toEqual(bush);
+    for (const { x, y, bush } of bushes) expect(treeAt(x, y)).toEqual(bush);
   });
 
   test('es sind wenige, und keiner ragt auf die Strasse im Nachbarfeld', () => {
@@ -39,6 +40,35 @@ describe('Büsche', () => {
       const { x: cx, y: cy, r } = bush!;
       expect([cx - r >= x, cx + r <= x + 1, cy - r >= y, cy + r <= y + 1]).toEqual([true, true, true, true]);
     }
+  });
+});
+
+test('ein Baum steht nicht vor einer Strasse, die er verdecken würde', () => {
+  const net = new Network();
+  net.addStreet(nodeAt(4, 4), nodeAt(5, 4));
+  expect(hidesStreet(net, 5, 5)).toBe(true);
+  expect(hidesStreet(net, 4, 5)).toBe(true);
+  expect(hidesStreet(net, 6, 4)).toBe(true);
+  expect(hidesStreet(net, 4, 3)).toBe(false);
+  expect(hidesStreet(net, 8, 8)).toBe(false);
+});
+
+describe('Staufarben', () => {
+  const waits = (...s: number[]) => heatTarget(s.map((waitedS) => ({ waitedS })));
+
+  test('es zählt, wer am längsten steht', () => {
+    expect(waits()).toBe(0);
+    expect(waits(0, 0)).toBe(0);
+    expect(waits(2, 6)).toBe(waits(6));
+    expect(waits(6)).toBeGreaterThan(waits(2));
+    expect(waits(500)).toBe(1);
+  });
+
+  test('ein kurzer Halt färbt nichts, dann geht es von Orange nach Rot', () => {
+    expect(heatPaint(waits(1))).toBeNull();
+    const green = (h: number) => Number(heatPaint(h)!.match(/\d+/g)![1]);
+    expect(green(0.3)).toBeGreaterThan(green(0.6));
+    expect(green(0.6)).toBeGreaterThan(green(1));
   });
 });
 

@@ -1,25 +1,29 @@
-import { ACCIDENT_S, CAR_LEN, GRID_H, GRID_W } from '../sim/config';
+import { ACCIDENT_S, GRID_H, GRID_W } from '../sim/config';
 import type { Destination, Game } from '../sim/game';
-import type { Area } from '../sim/growth';
 import { signalShows } from '../sim/junctions';
 import { DIRS, DX, DY, laneDir, laneFrom, laneOf, type Network, nodeAt, opposite, reverse } from '../sim/network';
 import type { Control, Dir, LaneId, NodeId } from '../sim/types';
-import { drawHouse, drawPictogram, drawShop, drawWaitBar } from './buildings';
+import { barAt, drawAlarm, drawBuildingShadow, drawHouse, drawPictogram, drawShop, drawWaitBar } from './buildings';
 import {
   type Camera,
-  cityView,
+  cityFrame,
   clampCamera,
   edgeMarker,
   fitCamera,
+  type Frame,
   type Insets,
   keepVisible,
+  TILT_X,
+  TILT_Y,
   toScreen,
   zoomAt,
 } from './camera';
+import { HeatMap, heatPaint, heatTarget } from './heat';
 import { Pen } from './pen';
 import { carPose, centerOf, LANE_OFFSET, type Point, rightOf } from './pose';
-import { type Bush, bushAt, drawBushes } from './scenery';
-import { ASPHALT, BUSH, FLAME, GRASS, INK, KERB, LINE, PAINT, PAINT_DARK, PAPER, PATH, POLE, SIGNAL, SYMBOL } from './theme';
+import { drawTree, drawTreeShadow, hidesStreet, treeAt } from './scenery';
+import { ASPHALT, FLAME, GRASS, INK, KERB, KERB_SIDE, LEAF, LINE, PAINT, PAPER, PATH, POLE, SIGNAL, SYMBOL } from './theme';
+import { drawCar, drawPoliceCar } from './vehicles';
 import { type Waiting, waiting } from './waiting';
 
 export interface Selection {
@@ -34,7 +38,11 @@ export interface Selection {
 const SMALL_SCALE = 28;
 const ROAD_W = 0.62;
 const WIDE_W = 0.92;
-const DRIVE_W = 0.4;
+const DRIVE_W = 0.34;
+/** Breite des Gehsteigs auf beiden Seiten zusammen */
+const KERB_W = 0.18;
+/** Abstand der Mitte einer Fahrtrichtung auf Hauptstrassen */
+const WIDE_LANE_OFFSET = 0.225;
 /** Grösster Massstab in Pixeln pro Feld */
 const MAX_SCALE = 80;
 /** Näher als so beim Ausschnitt der ganzen Stadt gilt als ganz herausgezoomt. */
@@ -53,7 +61,8 @@ export class Renderer {
   private still: { net: Network; version: number; view: string } | null = null;
   private width = 0;
   private height = 0;
-  private shown: Area | null = null;
+  private shown: Frame | null = null;
+  private readonly heat = new HeatMap();
   private fitted: Camera = this.camera;
   /** Vom Spieler gewählter Ausschnitt, null folgt der Stadt. */
   private chosen: Camera | null = null;
@@ -79,6 +88,7 @@ export class Renderer {
     this.shown = null;
     this.chosen = null;
     this.returning = false;
+    this.heat.clear();
   }
 
   get zoomed(): boolean {
@@ -104,25 +114,29 @@ export class Renderer {
   }
 
   draw(game: Game, sel: Selection, lag = 0): void {
-    this.follow(cityView(game.net));
+    this.follow(cityFrame(game.net));
     const { ctx } = this.pen;
     this.drawStill(game);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(this.ground.canvas, 0, 0);
     this.toWorld(ctx);
 
-    if (sel.tool === 'road') this.drawGrid(game);
+    this.drawHeat(game);
+    if (sel.tool === 'road') this.drawGrid(game.net);
     if (sel.tool) this.drawOwnRoads(game, sel.tool);
     this.drawSelection(game.net, sel);
     this.drawOneWays(game.net);
     this.drawControls(game, 'line');
+    for (const { building, pins, overflow } of game.destinations) {
+      if (waiting(pins, overflow).level === 'over') drawAlarm(this.pen, centerOf(building.node), game.time);
+    }
     this.drawCars(game, lag);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(this.roofs.canvas, 0, 0);
     this.toWorld(ctx);
     this.drawControls(game, 'sign');
     this.drawIncidents(game, lag);
-    for (const d of game.destinations) this.drawWaiting(d, game.time);
+    for (const d of game.destinations) this.drawWaiting(d);
     if (this.chosen) {
       ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
       this.drawEdgeMarkers(game);
@@ -135,7 +149,7 @@ export class Renderer {
 
   private toWorld(ctx: CanvasRenderingContext2D): void {
     const s = this.camera.scale * this.dpr;
-    ctx.setTransform(s, 0, 0, s, this.camera.ox * this.dpr, this.camera.oy * this.dpr);
+    ctx.setTransform(s * TILT_X, s * TILT_Y, -s * TILT_X, s * TILT_Y, this.camera.ox * this.dpr, this.camera.oy * this.dpr);
   }
 
   /** Faktor für Schilder und Zahlen, die herausgezoomt sonst zu klein wären */
@@ -144,7 +158,7 @@ export class Renderer {
   }
 
   /** Zoomt sanft mit der wachsenden Stadt hinaus. */
-  private follow(target: Area): void {
+  private follow(target: Frame): void {
     const now = this.shown ?? target;
     const near = (a: number, b: number) => (Math.abs(b - a) < 0.005 ? b : a + (b - a) * 0.04);
     this.shown = {
@@ -183,30 +197,43 @@ export class Renderer {
     this.still = { net, version: net.version, view };
 
     const ground = this.ground.begin(width, height);
+    ground.box(0, 0, width, height, 0, GRASS);
     this.toWorld(ground.ctx);
-    const x0 = Math.floor(-ox / scale);
-    const y0 = Math.floor(-oy / scale);
-    const x1 = Math.ceil((this.width - ox) / scale);
-    const y1 = Math.ceil((this.height - oy) / scale);
-    ground.box(x0, y0, x1 - x0, y1 - y0, 0, GRASS);
+    const roofs = this.roofs.begin(width, height);
+    this.toWorld(roofs.ctx);
+    const trees = this.visibleTiles().flatMap(([x, y]) => {
+      const n = nodeAt(x, y);
+      const taken = (n >= 0 && (net.isStreet(n) || net.isBuilding(n))) || hidesStreet(net, x, y);
+      return (taken ? null : treeAt(x, y)) ?? [];
+    });
+    const buildings = game.buildings.map((b) => ({ ...b, at: centerOf(b.node) }));
+    for (const t of trees) drawTreeShadow(ground, t);
+    for (const b of buildings) drawBuildingShadow(ground, b.kind, b.color, b.at);
     drawRoads(ground, net);
     drawMarkings(ground, net);
 
-    const roofs = this.roofs.begin(width, height);
-    this.toWorld(roofs.ctx);
-    const isFree = (x: number, y: number) => {
-      const n = nodeAt(x, y);
-      return n < 0 || (!net.isStreet(n) && !net.isBuilding(n));
-    };
-    const bushes: Bush[] = [];
-    for (let y = y0; y < y1; y++) {
-      for (let x = x0; x < x1; x++) {
-        const bush = isFree(x, y) ? bushAt(x, y) : null;
-        if (bush) bushes.push(bush);
+    // Von hinten nach vorne, damit das Vordere das Hintere verdeckt.
+    const standing = [
+      ...trees.map((t) => ({ depth: t.x + t.y, draw: () => drawTree(roofs, t) })),
+      ...buildings.map(({ kind, color, at }) => ({
+        depth: at.x + at.y,
+        draw: () => (kind === 'house' ? drawHouse : drawShop)(roofs, color, at),
+      })),
+    ];
+    for (const s of standing.sort((a, b) => a.depth - b.depth)) s.draw();
+  }
+
+  /** Alle Felder im Bild, auch ausserhalb des Spielfelds */
+  private visibleTiles(): [number, number][] {
+    const { scale, ox, oy } = this.camera;
+    const [across, down] = [scale * TILT_X, scale * TILT_Y];
+    const tiles: [number, number][] = [];
+    for (let sum = Math.floor(-oy / down) - 2; sum <= (this.height - oy) / down + 1; sum++) {
+      for (let diff = Math.floor(-ox / across) - 1; diff <= (this.width - ox) / across + 1; diff++) {
+        if ((sum + diff) % 2 === 0) tiles.push([(sum + diff) / 2, (sum - diff) / 2]);
       }
     }
-    drawBushes(ground, bushes);
-    for (const b of game.buildings) (b.kind === 'house' ? drawHouse : drawShop)(roofs, b.color, centerOf(b.node));
+    return tiles;
   }
 
   /** Marken am Bildrand für Unfälle und überfüllte Ziele ausserhalb des Bildes. */
@@ -238,7 +265,7 @@ export class Renderer {
   /** Beschriftung in Bildschirmpixeln, die Transformation muss dazu passen. */
   private tag(p: Point, text: string, size: number, color: string): void {
     const { ctx } = this.pen;
-    ctx.font = `800 ${size}px ui-rounded, system-ui, sans-serif`;
+    ctx.font = `700 ${size}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const w = ctx.measureText(text).width + size * 0.7;
@@ -249,11 +276,8 @@ export class Renderer {
     ctx.fillText(text, p.x, p.y + size * 0.05);
   }
 
-  private drawGrid(game: Game): void {
-    const { x0, y0, x1, y1 } = cityView(game.net);
-    for (let y = y0; y <= y1; y++) {
-      for (let x = x0; x <= x1; x++) this.pen.dot({ x: x + 0.5, y: y + 0.5 }, 0.06, 'rgba(35,38,43,0.35)');
-    }
+  private drawGrid(net: Network): void {
+    for (const n of ALL_NODES) if (!net.isStreet(n) && !net.isBuilding(n)) this.pen.dot(centerOf(n), 0.06, 'rgba(29,36,51,0.32)');
   }
 
   private drawOwnRoads(game: Game, tool: 'road' | 'widen'): void {
@@ -263,7 +287,7 @@ export class Renderer {
         if (d !== 1 && d !== 2) continue;
         const m = n + DX[d] + DY[d] * GRID_W;
         const own = tool === 'road' ? game.isOwnRoad(n, m) : game.isOwnWide(laneOf(n, d));
-        if (own) this.pen.line(centerOf(n), centerOf(m), 'rgba(122,200,255,0.6)', ROAD_W * 0.6);
+        if (own) this.pen.line(centerOf(n), centerOf(m), 'rgba(90,170,255,0.65)', ROAD_W * 0.6);
       }
     }
   }
@@ -289,7 +313,7 @@ export class Renderer {
     }
     if (sel.roadPreview) {
       const [a, b] = sel.roadPreview;
-      const color = net.canAddStreet(a, b) ? 'rgba(255,255,255,0.75)' : 'rgba(228,65,47,0.65)';
+      const color = net.canAddStreet(a, b) ? 'rgba(255,255,255,0.75)' : 'rgba(240,66,74,0.7)';
       pen.line(centerOf(a), centerOf(b), color, ROAD_W * 0.8);
     }
   }
@@ -333,8 +357,8 @@ export class Renderer {
       const r = net.hasWideArm(n) ? 0.62 : 0.5;
       pen.dot(o, r + 0.06, KERB);
       pen.dot(o, r, ASPHALT);
-      pen.dot(o, 0.18, KERB);
-      pen.dot(o, 0.13, BUSH);
+      pen.dot(o, 0.19, KERB);
+      pen.dot(o, 0.14, LEAF);
       return;
     }
     if (c.kind === 'police') {
@@ -349,33 +373,35 @@ export class Renderer {
       if (c.kind === 'signal') {
         const shows = signalShows(c, time, arm);
         if (part === 'line') pen.line(a, b, SIGNAL[shows], 0.08);
-        else this.trafficLight(sign, shows);
+        else pen.upright(sign, () => this.trafficLight(shows));
       } else if (c.kind === 'priority') {
         const main = c.main.includes(arm);
-        if (part === 'sign') this.sign(sign, main ? 'priority' : 'yield');
+        if (part === 'sign') pen.upright(sign, () => this.sign(main ? 'priority' : 'yield'));
         else if (!main) this.dashedLine(a, b);
       } else if (c.kind === 'rightOfWay' && c.stops.includes(arm)) {
         if (part === 'line') pen.line(a, b, LINE, 0.08);
-        else this.sign(sign, 'stop');
+        else pen.upright(sign, () => this.sign('stop'));
       }
     }
   }
 
-  /** Von nahem eine Ampel mit drei Lichtern, herausgezoomt nur das leuchtende. */
-  private trafficLight(p: Point, shows: 'green' | 'yellow' | 'red'): void {
+  /** Von nahem eine Ampel mit drei Lichtern, herausgezoomt nur das leuchtende. Steht auf dem Nullpunkt. */
+  private trafficLight(shows: 'green' | 'yellow' | 'red'): void {
     const { pen } = this;
     if (this.camera.scale < SMALL_SCALE) {
       const r = 0.15 * this.enlarge;
-      pen.box(p.x - r, p.y - r, 2 * r, 2 * r, 0.07, INK);
-      return pen.dot(p, r * 0.68, SIGNAL[shows]);
+      pen.box(-r, -r, 2 * r, 2 * r, r * 0.6, INK);
+      return pen.dot({ x: 0, y: 0 }, r * 0.68, SIGNAL[shows]);
     }
-    pen.box(p.x - 0.1, p.y - 0.19, 0.2, 0.38, 0.05, INK);
+    pen.box(-0.02, -0.1, 0.04, 0.14, 0, POLE);
+    pen.box(-0.11, -0.48, 0.22, 0.42, 0.08, INK);
     for (const [i, light] of (['red', 'yellow', 'green'] as const).entries()) {
-      pen.dot({ x: p.x, y: p.y + (i - 1) * 0.12 }, 0.05, light === shows ? SIGNAL[light] : '#4a4f57');
+      pen.dot({ x: 0, y: -0.395 + i * 0.125 }, 0.052, light === shows ? SIGNAL[light] : '#475067');
     }
   }
 
-  private sign(p: Point, kind: 'priority' | 'yield' | 'stop'): void {
+  /** Verkehrsschild am Pfosten, der auf dem Nullpunkt steht */
+  private sign(kind: 'priority' | 'yield' | 'stop'): void {
     const { pen } = this;
     const f = this.enlarge;
     const [sides, turn, outer, inner] = {
@@ -383,7 +409,8 @@ export class Renderer {
       yield: [3, Math.PI / 2, SIGNAL.red, LINE],
       stop: [8, Math.PI / 8, LINE, SIGNAL.red],
     }[kind] as [number, number, string, string];
-    pen.box(p.x - 0.02, p.y, 0.04, 0.22 * f, 0, POLE);
+    const p = { x: 0, y: -0.26 * f };
+    pen.box(-0.02, p.y, 0.04, -p.y + 0.02, 0, POLE);
     pen.polygon(p, sides, 0.17 * f, outer, turn);
     pen.polygon(p, sides, (kind === 'stop' ? 0.135 : kind === 'yield' ? 0.09 : 0.12) * f, inner, turn);
   }
@@ -421,13 +448,16 @@ export class Renderer {
         const [a, b] = [carPose(game.net, accident.cars[0], lag), carPose(game.net, accident.cars[1], lag)];
         const p = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
         this.countdown(o, accident.left / ACCIDENT_S);
-        this.pen.dot({ x: p.x - 0.14, y: p.y - 0.16 }, 0.17, '#d9dde2');
-        this.pen.dot({ x: p.x + 0.12, y: p.y - 0.2 }, 0.2, '#eef0f3');
-        this.burst(p, 0.26);
+        this.pen.upright(p, () => {
+          this.pen.dot({ x: -0.14, y: -0.3 }, 0.17, '#cfd6df');
+          this.pen.dot({ x: 0.12, y: -0.36 }, 0.2, '#e9edf2');
+          this.burst({ x: 0, y: -0.12 }, 0.26);
+        });
       } else if (game.accidents.isDangerous(n)) {
-        this.warningSign({ x: o.x + 0.52, y: o.y - 0.52 }, (0.32 + 0.025 * Math.sin(game.time * 5)) * this.enlarge);
+        const r = (0.32 + 0.025 * Math.sin(game.time * 5)) * this.enlarge;
+        this.pen.upright({ x: o.x - 0.5, y: o.y - 0.5 }, () => this.warningSign({ x: 0, y: -0.1 }, r));
       }
-      if (game.police.isAt(n)) this.policeCar({ x: o.x - 0.5, y: o.y + 0.52 }, game.time);
+      if (game.police.isAt(n)) drawPoliceCar(this.pen, { x: o.x - 0.5, y: o.y + 0.52 }, game.time);
     }
   }
 
@@ -435,7 +465,7 @@ export class Renderer {
     const { ctx } = this.pen;
     ctx.lineCap = 'round';
     for (const [end, width, color] of [
-      [1, 0.14, 'rgba(35,38,43,0.4)'],
+      [1, 0.14, 'rgba(29,36,51,0.4)'],
       [share, 0.09, '#ff8a1f'],
     ] as const) {
       ctx.lineWidth = width;
@@ -468,54 +498,76 @@ export class Renderer {
     pen.dot({ x: p.x, y: p.y + r * 0.18 }, r * 0.09, INK);
   }
 
-  private policeCar(p: Point, time: number): void {
-    const { pen } = this;
-    pen.box(p.x - 0.27, p.y - 0.13, 0.54, 0.32, 0.09, 'rgba(0,0,0,0.25)');
-    pen.box(p.x - 0.27, p.y - 0.16, 0.54, 0.32, 0.09, INK);
-    pen.box(p.x - 0.24, p.y - 0.13, 0.48, 0.26, 0.07, LINE);
-    pen.box(p.x - 0.24, p.y - 0.04, 0.48, 0.08, 0, PAINT.blue);
-    const left = Math.floor(time * 2) % 2 === 0;
-    pen.box(p.x - 0.06, p.y - 0.13, 0.12, 0.13, 0.02, left ? '#ff4030' : PAINT_DARK.red);
-    pen.box(p.x - 0.06, p.y, 0.12, 0.13, 0.02, left ? PAINT_DARK.blue : '#3fa2ff');
-  }
-
-  private drawWaiting({ building, pins, overflow }: Destination, time: number): void {
+  private drawWaiting({ building, pins, overflow }: Destination): void {
     const { pen } = this;
     const c = centerOf(building.node);
     const w: Waiting = waiting(pins, overflow);
-    if (w.level === 'over') {
-      pen.ctx.lineWidth = 0.09 + 0.03 * Math.sin(time * 6);
-      pen.ctx.strokeStyle = SIGNAL.red;
-      pen.ctx.beginPath();
-      pen.ctx.roundRect(c.x - 0.5, c.y - 0.53, 1, 1.06, 0.12);
-      pen.ctx.stroke();
-    }
-    drawWaitBar(pen, c, w);
-    if (w.secondsLeft === null) return;
+    if (w.secondsLeft === null) return drawWaitBar(pen, c, w);
     pen.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    // Anstelle der Leiste, damit das Zeichen des Ziels sichtbar bleibt. Herausgezoomt nur die Zahl.
+    // Anstelle der Leiste. Herausgezoomt nur die Zahl.
     const text = this.camera.scale < SMALL_SCALE ? `${w.secondsLeft}` : `${w.secondsLeft} s`;
     const color = SIGNAL[w.level === 'over' ? 'red' : 'yellow'];
-    this.tag(toScreen(this.camera, c.x, c.y + 0.38), text, Math.max(11, this.camera.scale * 0.26), color);
+    const at = barAt(c);
+    this.tag(toScreen(this.camera, at.x, at.y), text, Math.max(11, this.camera.scale * 0.26), color);
     this.toWorld(pen.ctx);
   }
 
   private drawCars(game: Game, lag: number): void {
-    const { pen } = this;
-    const { ctx } = pen;
-    const half = CAR_LEN / 2;
-    for (const car of game.traffic.cars) {
-      const p = carPose(game.net, car, lag);
-      ctx.save();
-      ctx.translate(p.x, p.y);
-      ctx.rotate(p.angle);
-      pen.box(-half + 0.02, -0.095, 0.05, 0.19, 0.015, INK);
-      pen.box(half - 0.07, -0.095, 0.05, 0.19, 0.015, INK);
-      pen.box(-half, -0.08, CAR_LEN, 0.16, 0.05, PAINT[car.color]);
-      pen.box(-0.05, -0.06, 0.11, 0.12, 0.03, '#dff1fb');
-      pen.box(-0.045, -0.05, 0.06, 0.1, 0.02, PAINT_DARK[car.color]);
-      ctx.restore();
+    const cars = game.traffic.cars.map((car) => ({ color: car.color, pose: carPose(game.net, car, lag) }));
+    cars.sort((a, b) => a.pose.x + a.pose.y - b.pose.x - b.pose.y);
+    for (const { color, pose } of cars) drawCar(this.pen, pose, color);
+  }
+
+  /** Färbt Spuren, auf denen es stockt. */
+  private drawHeat(game: Game): void {
+    const { net, traffic } = game;
+    const { ctx } = this.pen;
+    const paints = new Map<LaneId, string>();
+    for (const n of ALL_NODES) {
+      for (const d of net.streetArms(n)) {
+        const lane = laneOf(n, d);
+        const paint = heatPaint(this.heat.next(lane, heatTarget(traffic.carsOnLane(lane))));
+        if (paint) paints.set(lane, paint);
+      }
     }
+    if (paints.size === 0) return;
+    ctx.lineCap = 'butt';
+    for (const n of ALL_NODES) {
+      const arms = net.streetArms(n);
+      for (const d of arms) {
+        const into = paints.get(reverse(laneOf(n, d)));
+        const out = paints.get(laneOf(n, d));
+        const bend = arms.length === 2 && arms[1] !== opposite(arms[0]!) ? arms.find((a) => a !== d)! : null;
+        if (into) this.heatLine(net, n, d, -1, bend, into);
+        if (out && bend === null) this.heatLine(net, n, d, 1, null, out);
+      }
+    }
+  }
+
+  /** Halbe Spur zwischen Rand und Mitte des Felds, in Kurven (`bend`) die ganze bis zum anderen Rand. `way` 1 führt hinaus. */
+  private heatLine(net: Network, n: NodeId, d: Dir, way: 1 | -1, bend: Dir | null, paint: string): void {
+    const c = centerOf(n);
+    const wide = net.isWide(laneOf(n, d));
+    const side = wide ? WIDE_LANE_OFFSET : LANE_OFFSET;
+    const r = rightOf(way === 1 ? d : opposite(d));
+    const at = (t: number): Point => ({ x: c.x + DX[d] * t + r.x * side, y: c.y + DY[d] * t + r.y * side });
+    const path = new Path2D();
+    const edge = at(0.5);
+    path.moveTo(edge.x, edge.y);
+    if (bend === null) {
+      const end = at(net.isJunction(n) ? net.reach(n, d) + 0.05 : 0);
+      path.lineTo(end.x, end.y);
+    } else {
+      const q = rightOf(bend);
+      const s = net.isWide(laneOf(n, bend)) ? WIDE_LANE_OFFSET : LANE_OFFSET;
+      path.quadraticCurveTo(
+        c.x + r.x * side + q.x * s,
+        c.y + r.y * side + q.y * s,
+        c.x + DX[bend] * 0.5 + q.x * s,
+        c.y + DY[bend] * 0.5 + q.y * s,
+      );
+    }
+    this.pen.stroke(path, paint, wide ? 0.38 : 0.25);
   }
 }
 
@@ -559,31 +611,43 @@ function drawRoads(pen: Pen, net: Network): void {
   pen.ctx.lineCap = 'round';
   pen.ctx.lineJoin = 'round';
   pen.stroke(drives, PATH, DRIVE_W);
-  pen.stroke(streets, KERB, ROAD_W + 0.12);
-  pen.stroke(wide, KERB, WIDE_W + 0.12);
+  pen.ctx.save();
+  pen.ctx.translate(0.035, 0.035);
+  pen.stroke(streets, KERB_SIDE, ROAD_W + KERB_W);
+  pen.stroke(wide, KERB_SIDE, WIDE_W + KERB_W);
+  pen.ctx.restore();
+  pen.stroke(streets, KERB, ROAD_W + KERB_W);
+  pen.stroke(wide, KERB, WIDE_W + KERB_W);
   pen.stroke(streets, ASPHALT, ROAD_W);
   pen.stroke(wide, ASPHALT, WIDE_W);
 }
 
-/** Mittellinie auf Hauptstrassen, an Kreuzungen unterbrochen. */
+/** Mittellinie, auf Hauptstrassen durchgezogen und sonst fein gestrichelt, an Kreuzungen unterbrochen. */
 function drawMarkings(pen: Pen, net: Network): void {
-  const middle = new Path2D();
+  const lines = { main: new Path2D(), side: new Path2D() };
   for (const n of ALL_NODES) {
     const all = net.streetArms(n);
-    const broad = all.filter((d) => net.isWide(laneOf(n, d)));
     const c = centerOf(n);
-    if (broad.length === 2 && all.length === 2) {
-      addStreetTile(middle, broad, c);
+    const broad = all.filter((d) => net.isWide(laneOf(n, d)));
+    if (all.length === 2 && broad.length !== 1) {
+      addStreetTile(broad.length === 2 ? lines.main : lines.side, all, c);
       continue;
     }
     const from = net.isJunction(n) ? 0.48 : 0;
-    for (const d of broad) {
-      middle.moveTo(c.x + DX[d] * from, c.y + DY[d] * from);
-      middle.lineTo(c.x + DX[d] * 0.5, c.y + DY[d] * 0.5);
+    if (from > 0) {
+      for (const d of broad) {
+        lines.main.moveTo(c.x + DX[d] * from, c.y + DY[d] * from);
+        lines.main.lineTo(c.x + DX[d] * 0.5, c.y + DY[d] * 0.5);
+      }
+      continue;
     }
+    for (const d of all) addStreetTile(broad.includes(d) ? lines.main : lines.side, [d], c);
   }
   pen.ctx.lineCap = 'butt';
-  pen.stroke(middle, 'rgba(255,255,255,0.75)', 0.045);
+  pen.stroke(lines.main, 'rgba(255,255,255,0.8)', 0.04);
+  pen.ctx.setLineDash([0.12, 0.13]);
+  pen.stroke(lines.side, 'rgba(255,255,255,0.4)', 0.03);
+  pen.ctx.setLineDash([]);
 }
 
 /** Kurven rund, alles andere gerade von der Mitte zum Rand. */

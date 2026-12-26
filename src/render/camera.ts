@@ -1,9 +1,19 @@
-import { GRID_H, GRID_W, START_AREA } from '../sim/config';
+import { GRID_H, GRID_W } from '../sim/config';
 import type { Area } from '../sim/growth';
 import { type Network, nodeX, nodeY } from '../sim/network';
 import type { Point } from './pose';
 
-/** Bildschirm = Welt * scale + Versatz, in CSS-Pixeln. */
+/**
+ * Die Stadt liegt schräg im Bild: nach Osten geht es nach rechts unten, nach Süden nach links unten.
+ * Beide Werte ergeben zusammen die Länge 1, ein Feld entlang einer Strasse ist also `scale` Pixel lang.
+ */
+export const TILT_X = Math.cos(Math.PI / 6);
+export const TILT_Y = Math.sin(Math.PI / 6);
+
+/** Punkt der Welt auf der schrägen Ebene, mit einem Pixel pro Feld */
+const tilt = (x: number, y: number): Point => ({ x: (x - y) * TILT_X, y: (x + y) * TILT_Y });
+
+/** Bildschirm = schräge Ebene * scale + Versatz, in CSS-Pixeln. */
 export interface Camera {
   scale: number;
   ox: number;
@@ -15,40 +25,55 @@ export interface Insets {
   bottom: number;
 }
 
+/** Rechteck auf der schrägen Ebene, das im Bild sein soll */
+export interface Frame {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
 const MARGIN = 8;
 
+/** Kleinstes Rechteck um eine Fläche aus Feldern */
+export const frameOf = ({ x0, y0, x1, y1 }: Area): Frame => ({
+  x0: tilt(x0, y1 + 1).x,
+  y0: tilt(x0, y0).y,
+  x1: tilt(x1 + 1, y0).x,
+  y1: tilt(x1 + 1, y1 + 1).y,
+});
+
 /** Zeigt die ganze Fläche möglichst gross und zentriert. */
-export function fitCamera(w: number, h: number, area: Area, insets: Insets = { top: 0, bottom: 0 }): Camera {
-  const cols = area.x1 - area.x0 + 1;
-  const rows = area.y1 - area.y0 + 1;
+export function fitCamera(w: number, h: number, frame: Frame, insets: Insets = { top: 0, bottom: 0 }): Camera {
   const innerH = h - insets.top - insets.bottom;
-  const scale = Math.max(1, Math.min((w - 2 * MARGIN) / cols, (innerH - 2 * MARGIN) / rows));
+  const scale = Math.max(1, Math.min((w - 2 * MARGIN) / (frame.x1 - frame.x0), (innerH - 2 * MARGIN) / (frame.y1 - frame.y0)));
   return {
     scale,
-    ox: w / 2 - (area.x0 + cols / 2) * scale,
-    oy: insets.top + innerH / 2 - (area.y0 + rows / 2) * scale,
+    ox: w / 2 - ((frame.x0 + frame.x1) / 2) * scale,
+    oy: insets.top + innerH / 2 - ((frame.y0 + frame.y1) / 2) * scale,
   };
 }
 
-export const toWorld = (c: Camera, px: number, py: number) => ({
-  x: (px - c.ox) / c.scale,
-  y: (py - c.oy) / c.scale,
-});
+export const toWorld = (c: Camera, px: number, py: number): Point => {
+  const across = (px - c.ox) / c.scale / TILT_X;
+  const down = (py - c.oy) / c.scale / TILT_Y;
+  return { x: (down + across) / 2, y: (down - across) / 2 };
+};
 
-export const toScreen = (c: Camera, x: number, y: number) => ({
-  x: x * c.scale + c.ox,
-  y: y * c.scale + c.oy,
-});
+export const toScreen = (c: Camera, x: number, y: number): Point => {
+  const p = tilt(x, y);
+  return { x: p.x * c.scale + c.ox, y: p.y * c.scale + c.oy };
+};
 
 /** Ändert den Massstab, der Punkt `at` auf dem Bildschirm bleibt stehen. */
 export function zoomAt(c: Camera, at: Point, factor: number, min: number, max: number): Camera {
   const scale = Math.min(max, Math.max(min, c.scale * factor));
-  const world = toWorld(c, at.x, at.y);
-  return { scale, ox: at.x - world.x * scale, oy: at.y - world.y * scale };
+  const grown = scale / c.scale;
+  return { scale, ox: at.x - (at.x - c.ox) * grown, oy: at.y - (at.y - c.oy) * grown };
 }
 
 /** Hält die Fläche im Bild. Eine Richtung, die ganz hineinpasst, wird zentriert. */
-export function clampCamera(c: Camera, w: number, h: number, area: Area, insets: Insets): Camera {
+export function clampCamera(c: Camera, w: number, h: number, frame: Frame, insets: Insets): Camera {
   const clamp = (offset: number, from: number, to: number, lo: number, hi: number) => {
     const min = hi - to * c.scale;
     const max = lo - from * c.scale;
@@ -56,8 +81,8 @@ export function clampCamera(c: Camera, w: number, h: number, area: Area, insets:
   };
   return {
     scale: c.scale,
-    ox: clamp(c.ox, area.x0, area.x1 + 1, MARGIN, w - MARGIN),
-    oy: clamp(c.oy, area.y0, area.y1 + 1, insets.top + MARGIN, h - insets.bottom - MARGIN),
+    ox: clamp(c.ox, frame.x0, frame.x1, MARGIN, w - MARGIN),
+    oy: clamp(c.oy, frame.y0, frame.y1, insets.top + MARGIN, h - insets.bottom - MARGIN),
   };
 }
 
@@ -85,15 +110,25 @@ export function keepVisible(c: Camera, world: { x: number; y: number }, top: num
   return wanted === y ? c : { ...c, oy: c.oy + wanted - y };
 }
 
-/** Ausschnitt um die gebaute Stadt mit einem Feld Rand, nie kleiner als die Startfläche. */
-export function cityView(net: Network): Area {
-  const view = { ...START_AREA };
+/** So viel zeigt der Ausschnitt mindestens, um die Mitte des Spielfelds. */
+const START_FRAME: Frame = (() => {
+  const c = tilt(GRID_W / 2, GRID_H / 2);
+  return { x0: c.x - 7, y0: c.y - 3.5, x1: c.x + 7, y1: c.y + 3.5 };
+})();
+/** Rand um die Stadt, oben mehr, weil Dächer nach oben ragen */
+const BORDER = { side: 0.3, top: 0.9, bottom: 0.4 };
+
+/** Ausschnitt um die gebaute Stadt mit etwas Rand */
+export function cityFrame(net: Network): Frame {
+  const view = { ...START_FRAME };
   for (let n = 0; n < GRID_W * GRID_H; n++) {
     if (!net.isStreet(n) && !net.isBuilding(n)) continue;
-    view.x0 = Math.min(view.x0, Math.max(0, nodeX(n) - 1));
-    view.y0 = Math.min(view.y0, Math.max(0, nodeY(n) - 1));
-    view.x1 = Math.max(view.x1, Math.min(GRID_W - 1, nodeX(n) + 1));
-    view.y1 = Math.max(view.y1, Math.min(GRID_H - 1, nodeY(n) + 1));
+    const [x, y] = [nodeX(n), nodeY(n)];
+    const tile = frameOf({ x0: x, y0: y, x1: x, y1: y });
+    view.x0 = Math.min(view.x0, tile.x0 - BORDER.side);
+    view.y0 = Math.min(view.y0, tile.y0 - BORDER.top);
+    view.x1 = Math.max(view.x1, tile.x1 + BORDER.side);
+    view.y1 = Math.max(view.y1, tile.y1 + BORDER.bottom);
   }
   return view;
 }

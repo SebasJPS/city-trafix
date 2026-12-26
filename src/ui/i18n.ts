@@ -42,7 +42,7 @@ interface Texts {
   panel: {
     label: string;
     option: Record<OptionId, { label: string; hint: string }>;
-    /** Norden, Osten, Süden, Westen */
+    /** Richtungen, wie sie in der schrägen Stadt auf dem Bildschirm liegen */
     arms: readonly [string, string, string, string];
     axes: readonly [string, string];
     accident(seconds: number): string;
@@ -175,8 +175,8 @@ const de: Texts = {
       signal: { label: 'Ampel', hint: 'Mehr Grün für die Richtung mit mehr Verkehr. Leeres Grün endet früher.' },
       roundabout: { label: 'Kreisel', hint: 'Gut, wenn aus allen Richtungen ähnlich viel kommt.' },
     },
-    arms: ['Norden', 'Osten', 'Süden', 'Westen'],
-    axes: ['Nord–Süd', 'Ost–West'],
+    arms: ['oben rechts', 'unten rechts', 'unten links', 'oben links'],
+    axes: ['Grün oben rechts und unten links', 'Grün oben links und unten rechts'],
     accident: (s) => `Unfall! Ohne Streife in ${s} s geräumt.`,
     danger: 'Unfallgefahr! Eine feste Regel senkt das Risiko.',
     patrolHere: (s) => `Streife hier, noch ${s} s`,
@@ -320,8 +320,8 @@ const en: Texts = {
       signal: { label: 'Traffic light', hint: 'More green for the direction with more traffic. Unused green ends early.' },
       roundabout: { label: 'Roundabout', hint: 'Good when traffic is similar from all directions.' },
     },
-    arms: ['north', 'east', 'south', 'west'],
-    axes: ['North–south', 'East–west'],
+    arms: ['top right', 'bottom right', 'bottom left', 'top left'],
+    axes: ['Green top right and bottom left', 'Green top left and bottom right'],
     accident: (s) => `Accident! Cleared in ${s} s without a patrol.`,
     danger: 'Risk of a crash! A clear rule lowers it.',
     patrolHere: (s) => `Patrol here, ${s} s left`,

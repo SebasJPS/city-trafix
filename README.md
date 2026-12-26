@@ -32,6 +32,8 @@ You choose the level at the start:
 - **Normal**: you control the growing traffic.
 - **Rush hour**: when many cars meet at a junction without a clear rule, the risk of an accident rises. First a warning sign appears, then cars crash and the junction is blocked for 20 seconds, on main roads only partly. Traffic lights, priority roads, stop signs and roundabouts lower the risk a lot, and a patrol clears an accident three times as fast.
 
+A road turns orange and then red where cars have been standing for a while.
+
 You can also rebuild while the game is paused. After each week you choose one of two rewards.
 
 ## Goal

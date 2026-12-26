@@ -99,6 +99,18 @@ describe('Kreuzungspanel', () => {
     expect(game.inventory.stop).toBe(2);
   });
 
+  test('nennt die Arme so, wie sie in der schrägen Stadt liegen', () => {
+    openPanel();
+    click('[data-option="stop"]');
+    const names = ['oben rechts', 'unten rechts', 'unten links', 'oben links'];
+    for (const arm of root.querySelectorAll('[data-arm]')) {
+      expect(arm.getAttribute('aria-label')).toBe(`Stopp ${names[Number(arm.getAttribute('data-arm'))]}`);
+    }
+    click('[data-option="signal"]');
+    const axes = [...root.querySelectorAll('.slider')].map((l) => l.querySelector('input')!.getAttribute('aria-label'));
+    expect(axes).toEqual(['Grün oben rechts und unten links', 'Grün oben links und unten rechts']);
+  });
+
   test('bleibt im Bild, auch wenn es wächst', () => {
     // jsdom kennt kein Layout: mit Skizze ist das Panel höher als ohne.
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
@@ -211,6 +223,20 @@ describe('Ziele', () => {
     expect(root.querySelector('h2')!.textContent).toBe('Stadt geschafft');
     expect(root.textContent).not.toContain('kollaps');
     expect(root.querySelector('.stars')).not.toBeNull();
+  });
+
+  test('jede Woche bis zum Ziel hat einen Abschnitt, danach bleibt einer für die laufende', () => {
+    const game = new Game(1);
+    const hud = new Hud(root, { pause: vi.fn(), speed: vi.fn(), tool: vi.fn(), overview: vi.fn(), board: vi.fn() });
+    const state = { best: 0, paused: false, speed: 1, tool: null, zoomed: false } as const;
+    const fills = () => [...root.querySelectorAll<HTMLElement>('.weeks i')].map((i) => i.style.getPropertyValue('--fill'));
+    vi.spyOn(game, 'weekProgress', 'get').mockReturnValue(0.5);
+    game.week = 3;
+    hud.update(game, state);
+    expect(fills()).toEqual(['100%', '100%', '50%', '0%', '0%', '0%', '0%', '0%']);
+    game.week = GOAL_WEEKS + 1;
+    hud.update(game, state);
+    expect(fills()).toEqual(['50%']);
   });
 
   test('der Auftrag steht mit seinem Stand unter den Schildern', () => {

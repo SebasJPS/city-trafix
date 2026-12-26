@@ -1,3 +1,4 @@
+import { TILT_X, TILT_Y } from '../render/camera';
 import type { Point } from '../render/pose';
 import { GREEN_MAX, GREEN_MIN } from '../sim/config';
 import type { Game, Result } from '../sim/game';
@@ -6,7 +7,7 @@ import type { Network } from '../sim/network';
 import type { Item } from '../sim/rewards';
 import type { Control, Dir, NodeId, SelectableControl } from '../sim/types';
 import { type OptionId, t } from './i18n';
-import { CLOSE_ICON, ITEM_ICON, RIGHT_ICON } from './icons';
+import { AXIS_ICON, CLOSE_ICON, ITEM_ICON, RIGHT_ICON } from './icons';
 import { showToast } from './messages';
 
 const OPTIONS: readonly { id: OptionId; item: Item | null }[] = [
@@ -18,6 +19,8 @@ const OPTIONS: readonly { id: OptionId; item: Item | null }[] = [
 ];
 
 const ARM_ROTATION = [0, 90, 180, 270] as const;
+/** Legt die Skizze so schräg wie die Stadt. Die Mitte bei 75, 75 kommt in die Bildmitte. */
+const SKETCH_TILT = `matrix(${TILT_X} ${TILT_Y} ${-TILT_X} ${TILT_Y} 106 ${62 - 150 * TILT_Y})`;
 
 function optionOf(c: Control): OptionId {
   if (c.kind === 'rightOfWay') return c.stops.length > 0 ? 'stop' : 'plain';
@@ -177,15 +180,15 @@ export class JunctionPanel {
           <rect x="53" y="4" width="44" height="52" rx="10"/><circle cx="75" cy="26" r="9"/></g>`;
       })
       .join('');
-    return `<svg class="sketch" viewBox="0 0 150 150" width="150" height="150"><rect class="mid" x="53" y="53" width="44" height="44"/>${buttons}</svg>`;
+    return `<svg class="sketch" viewBox="0 0 212 124" width="212" height="124"><g transform="${SKETCH_TILT}"><rect class="mid" x="53" y="53" width="44" height="44"/>${buttons}</g></svg>`;
   }
 
   private sliders(green: readonly [number, number]): string {
     return t()
       .panel.axes
       .map(
-        (name, i) => `<label class="slider"><span>${name}</span>
-        <input type="range" data-phase="${i}" min="${GREEN_MIN}" max="${GREEN_MAX}" step="1" value="${green[i]}" />
+        (name, i) => `<label class="slider">${AXIS_ICON[i]}
+        <input type="range" aria-label="${name}" data-phase="${i}" min="${GREEN_MIN}" max="${GREEN_MAX}" step="1" value="${green[i]}" />
         <output>${green[i]} s</output></label>`,
       )
       .join('');

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, test, vi } from 'vitest';
+import { toScreen } from '../src/render/camera';
 import { Network, nodeAt } from '../src/sim/network';
 import { attachInput } from '../src/ui/input';
 import { street } from './helpers/nets';
@@ -7,6 +8,10 @@ import { street } from './helpers/nets';
 const net = new Network();
 street(net, [2, 5], [10, 5]);
 street(net, [6, 5], [6, 9]);
+
+const camera = { scale: 40, ox: 400, oy: 0 };
+/** Mitte eines Felds auf dem Bildschirm */
+const tile = (x: number, y: number) => toScreen(camera, x + 0.5, y + 0.5);
 
 let canvas: HTMLCanvasElement;
 let roadMode = false;
@@ -19,7 +24,7 @@ beforeEach(() => {
   canvas.setPointerCapture = () => {};
   attachInput(canvas, {
     ...on,
-    camera: () => ({ scale: 40, ox: 0, oy: 0 }),
+    camera: () => camera,
     net: () => net,
     roadMode: () => roadMode,
   });
@@ -48,11 +53,12 @@ test('Ziehen verschiebt die Karte, ohne zu tippen', () => {
 });
 
 test('kleines Zittern bleibt ein Tipp', () => {
-  pointer('pointerdown', 1, 260, 220);
-  pointer('pointermove', 1, 263, 222);
-  pointer('pointerup', 1, 263, 222);
+  const { x, y } = tile(6, 5);
+  pointer('pointerdown', 1, x, y);
+  pointer('pointermove', 1, x + 3, y + 2);
+  pointer('pointerup', 1, x + 3, y + 2);
   expect(on.pan).not.toHaveBeenCalled();
-  expect(on.tap).toHaveBeenCalledWith({ kind: 'junction', node: nodeAt(6, 5) }, { x: 263, y: 222 });
+  expect(on.tap).toHaveBeenCalledWith({ kind: 'junction', node: nodeAt(6, 5) }, { x: x + 3, y: y + 2 });
 });
 
 test('zwei Finger zoomen um ihre Mitte und verschieben, danach kein Tipp', () => {
@@ -77,22 +83,24 @@ test('Mausrad zoomt am Zeiger', () => {
 
 test('im Strassenmodus baut ein Finger, auch bei einem schnellen Wisch', () => {
   roadMode = true;
-  pointer('pointerdown', 1, 420, 220, { at: 0 });
-  pointer('pointermove', 1, 460, 220, { at: 40 });
+  const [from, to] = [tile(10, 5), tile(11, 5)];
+  pointer('pointerdown', 1, from.x, from.y, { at: 0 });
+  pointer('pointermove', 1, to.x, to.y, { at: 40 });
   expect(on.dragRoad).not.toHaveBeenCalled(); // es könnte noch ein zweiter Finger kommen
-  pointer('pointerup', 1, 460, 220, { at: 60 });
+  pointer('pointerup', 1, to.x, to.y, { at: 60 });
   expect(on.dragRoad).toHaveBeenCalledWith(nodeAt(10, 5), nodeAt(11, 5));
   expect(on.pan).not.toHaveBeenCalled();
 });
 
 test('im Strassenmodus bauen zwei Finger nichts', () => {
   roadMode = true;
-  pointer('pointerdown', 1, 420, 220, { at: 0 });
-  pointer('pointermove', 1, 460, 220, { at: 40 });
-  pointer('pointerdown', 2, 500, 300, { at: 60 });
-  pointer('pointermove', 1, 420, 180, { at: 300 });
-  pointer('pointerup', 2, 500, 300, { at: 310 });
-  pointer('pointerup', 1, 420, 180, { at: 320 });
+  const [from, to, side] = [tile(10, 5), tile(11, 5), tile(10, 4)];
+  pointer('pointerdown', 1, from.x, from.y, { at: 0 });
+  pointer('pointermove', 1, to.x, to.y, { at: 40 });
+  pointer('pointerdown', 2, to.x + 40, to.y + 80, { at: 60 });
+  pointer('pointermove', 1, side.x, side.y, { at: 300 });
+  pointer('pointerup', 2, to.x + 40, to.y + 80, { at: 310 });
+  pointer('pointerup', 1, side.x, side.y, { at: 320 });
   expect(on.dragRoad).not.toHaveBeenCalled();
   expect(on.tapRoad).not.toHaveBeenCalled();
   expect(on.zoom).toHaveBeenCalled();
