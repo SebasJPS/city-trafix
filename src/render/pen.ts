@@ -2,6 +2,9 @@ import type { Point } from './pose';
 
 /** Einfache Formen in Weltkoordinaten, ein Feld ist 1 breit. */
 export class Pen {
+  /** So viele Felder rückt ein Punkt in der Höhe 1 nach hinten, siehe Tilt. */
+  rise = 1;
+
   constructor(readonly ctx: CanvasRenderingContext2D) {}
 
   stroke(path: Path2D, color: string, width: number): void {

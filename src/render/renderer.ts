@@ -13,8 +13,9 @@ import {
   type Frame,
   type Insets,
   keepVisible,
-  TILT_X,
-  TILT_Y,
+  SHALLOW,
+  type Tilt,
+  tiltFor,
   toScreen,
   zoomAt,
 } from './camera';
@@ -50,7 +51,8 @@ const FIT_TOLERANCE = 1.01;
 const ALL_NODES = Array.from({ length: GRID_W * GRID_H }, (_, n) => n);
 
 export class Renderer {
-  camera: Camera = { scale: 1, ox: 0, oy: 0 };
+  camera: Camera = { scale: 1, ox: 0, oy: 0, tilt: SHALLOW };
+  private tilt: Tilt = SHALLOW;
   insets: Insets = { top: 0, bottom: 0 };
   /** Kreuzung, die trotz eines Panels von unten sichtbar bleiben soll */
   focus: { node: NodeId; bottom: number } | null = null;
@@ -79,6 +81,10 @@ export class Renderer {
     const dpr = window.devicePixelRatio || 1;
     this.width = w;
     this.height = h;
+    const tilt = tiltFor(w, h);
+    // Ein Ausschnitt gilt nur für seinen Blickwinkel.
+    if (tilt !== this.tilt) this.resetView();
+    this.tilt = tilt;
     this.canvas.width = Math.round(w * dpr);
     this.canvas.height = Math.round(h * dpr);
   }
@@ -114,12 +120,12 @@ export class Renderer {
   }
 
   draw(game: Game, sel: Selection, lag = 0): void {
-    this.follow(cityFrame(game.net));
+    this.follow(cityFrame(game.net, this.tilt));
     const { ctx } = this.pen;
     this.drawStill(game);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(this.ground.canvas, 0, 0);
-    this.toWorld(ctx);
+    this.toWorld(this.pen);
 
     this.drawHeat(game);
     if (sel.tool === 'road') this.drawGrid(game.net);
@@ -133,7 +139,7 @@ export class Renderer {
     this.drawCars(game, lag);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(this.roofs.canvas, 0, 0);
-    this.toWorld(ctx);
+    this.toWorld(this.pen);
     this.drawControls(game, 'sign');
     this.drawIncidents(game, lag);
     for (const d of game.destinations) this.drawWaiting(d);
@@ -147,9 +153,11 @@ export class Renderer {
     return this.canvas.width / Math.max(1, this.width);
   }
 
-  private toWorld(ctx: CanvasRenderingContext2D): void {
+  private toWorld(pen: Pen): void {
+    const { tilt } = this.camera;
     const s = this.camera.scale * this.dpr;
-    ctx.setTransform(s * TILT_X, s * TILT_Y, -s * TILT_X, s * TILT_Y, this.camera.ox * this.dpr, this.camera.oy * this.dpr);
+    pen.rise = tilt.rise;
+    pen.ctx.setTransform(s * tilt.x, s * tilt.y, -s * tilt.x, s * tilt.y, this.camera.ox * this.dpr, this.camera.oy * this.dpr);
   }
 
   /** Faktor für Schilder und Zahlen, die herausgezoomt sonst zu klein wären */
@@ -166,6 +174,7 @@ export class Renderer {
       y0: near(now.y0, target.y0),
       x1: near(now.x1, target.x1),
       y1: near(now.y1, target.y1),
+      tilt: target.tilt,
     };
     this.fitted = fitCamera(this.width, this.height, this.shown, this.insets);
     if (this.chosen && this.returning) {
@@ -175,6 +184,7 @@ export class Renderer {
         scale: step(chosen.scale, fitted.scale),
         ox: step(chosen.ox, fitted.ox),
         oy: step(chosen.oy, fitted.oy),
+        tilt: fitted.tilt,
       };
       if (this.chosen.scale <= fitted.scale * FIT_TOLERANCE) this.chosen = null;
     } else if (this.chosen) {
@@ -192,15 +202,15 @@ export class Renderer {
     const { net } = game;
     const { scale, ox, oy } = this.camera;
     const { width, height } = this.canvas;
-    const view = [scale, ox, oy, width, height].join();
+    const view = [scale, ox, oy, width, height, this.tilt.x].join();
     if (this.still?.net === net && this.still.version === net.version && this.still.view === view) return;
     this.still = { net, version: net.version, view };
 
     const ground = this.ground.begin(width, height);
     ground.box(0, 0, width, height, 0, GRASS);
-    this.toWorld(ground.ctx);
+    this.toWorld(ground);
     const roofs = this.roofs.begin(width, height);
-    this.toWorld(roofs.ctx);
+    this.toWorld(roofs);
     const trees = this.visibleTiles().flatMap(([x, y]) => {
       const n = nodeAt(x, y);
       const taken = (n >= 0 && (net.isStreet(n) || net.isBuilding(n))) || hidesStreet(net, x, y);
@@ -225,8 +235,8 @@ export class Renderer {
 
   /** Alle Felder im Bild, auch ausserhalb des Spielfelds */
   private visibleTiles(): [number, number][] {
-    const { scale, ox, oy } = this.camera;
-    const [across, down] = [scale * TILT_X, scale * TILT_Y];
+    const { scale, ox, oy, tilt } = this.camera;
+    const [across, down] = [scale * tilt.x, scale * tilt.y];
     const tiles: [number, number][] = [];
     for (let sum = Math.floor(-oy / down) - 2; sum <= (this.height - oy) / down + 1; sum++) {
       for (let diff = Math.floor(-ox / across) - 1; diff <= (this.width - ox) / across + 1; diff++) {
@@ -509,7 +519,7 @@ export class Renderer {
     const color = SIGNAL[w.level === 'over' ? 'red' : 'yellow'];
     const at = barAt(c);
     this.tag(toScreen(this.camera, at.x, at.y), text, Math.max(11, this.camera.scale * 0.26), color);
-    this.toWorld(pen.ctx);
+    this.toWorld(pen);
   }
 
   private drawCars(game: Game, lag: number): void {

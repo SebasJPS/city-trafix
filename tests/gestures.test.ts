@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, test, vi } from 'vitest';
-import { toScreen } from '../src/render/camera';
+import { SHALLOW, toScreen } from '../src/render/camera';
 import { Network, nodeAt } from '../src/sim/network';
 import { attachInput } from '../src/ui/input';
 import { street } from './helpers/nets';
@@ -9,7 +9,7 @@ const net = new Network();
 street(net, [2, 5], [10, 5]);
 street(net, [6, 5], [6, 9]);
 
-const camera = { scale: 40, ox: 400, oy: 0 };
+const camera = { scale: 40, ox: 400, oy: 0, tilt: SHALLOW };
 /** Mitte eines Felds auf dem Bildschirm */
 const tile = (x: number, y: number) => toScreen(camera, x + 0.5, y + 0.5);
 

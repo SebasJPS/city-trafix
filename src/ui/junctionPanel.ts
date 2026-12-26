@@ -1,4 +1,4 @@
-import { TILT_X, TILT_Y } from '../render/camera';
+import { SHALLOW } from '../render/camera';
 import type { Point } from '../render/pose';
 import { GREEN_MAX, GREEN_MIN } from '../sim/config';
 import type { Game, Result } from '../sim/game';
@@ -20,7 +20,7 @@ const OPTIONS: readonly { id: OptionId; item: Item | null }[] = [
 
 const ARM_ROTATION = [0, 90, 180, 270] as const;
 /** Legt die Skizze so schräg wie die Stadt. Die Mitte bei 75, 75 kommt in die Bildmitte. */
-const SKETCH_TILT = `matrix(${TILT_X} ${TILT_Y} ${-TILT_X} ${TILT_Y} 106 ${62 - 150 * TILT_Y})`;
+const SKETCH_TILT = `matrix(${SHALLOW.x} ${SHALLOW.y} ${-SHALLOW.x} ${SHALLOW.y} 106 ${62 - 150 * SHALLOW.y})`;
 
 function optionOf(c: Control): OptionId {
   if (c.kind === 'rightOfWay') return c.stops.length > 0 ? 'stop' : 'plain';

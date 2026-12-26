@@ -8,7 +8,7 @@ Der flache Look wirkte nicht modern genug und lag nahe an einem bekannten Spiel.
 
 ## Ansicht
 
-- Die Stadt liegt schräg (30 Grad): Norden ist oben rechts. Die Spiellogik rechnet weiter mit dem geraden Raster, nur `camera.ts` kennt die Schräge. Tippen, Zoomen, Bauen und Randmarken laufen darüber.
+- Die Stadt liegt schräg (30 Grad, im Hochformat 40): Norden ist oben rechts. Die Spiellogik rechnet weiter mit dem geraden Raster, nur `camera.ts` kennt die Schräge. Tippen, Zoomen, Bauen und Randmarken laufen darüber.
 - Ein Feld entlang einer Strasse ist genau `scale` Pixel lang, Reichweiten für Finger bleiben also gültig.
 - Der Ausschnitt richtet sich nach den gebauten Feldern, nicht nach ihrem umschliessenden Rechteck. Das nutzt den Platz besser.
 - Das Panel spricht von «oben rechts» statt «Norden», seine Skizze liegt gleich schräg.
@@ -23,6 +23,6 @@ Der flache Look wirkte nicht modern genug und lag nahe an einem bekannten Spiel.
 
 Pro Spur zählt das Auto, das am längsten steht: ab etwa 2 Sekunden Orange, nach 14 Sekunden Rot. Die Farbe kommt und geht weich, damit an Kreuzungen nichts flackert.
 
-## Nachteil
+## Hochformat
 
-Auf hohen, schmalen Schirmen ist die Stadt kleiner als von oben, weil sie schräg breiter ist. Zum Regeln zoomt man dort öfter heran.
+Schräg ist die Stadt breiter als von oben, auf hohen, schmalen Schirmen also kleiner. Dort ist der Blick darum steiler (40 statt 30 Grad): die Stadt wird rund 13 % grösser und nutzt mehr von der Höhe, die Häuser wirken flacher. Beim Drehen des Geräts wechselt der Blickwinkel, ein herangezoomter Ausschnitt springt dabei auf die ganze Stadt zurück.

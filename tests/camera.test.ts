@@ -1,10 +1,10 @@
 import { expect, test } from 'vitest';
-import { cityFrame, clampCamera, edgeMarker, fitCamera, frameOf, keepVisible, toScreen, toWorld, zoomAt } from '../src/render/camera';
+import { cityFrame, clampCamera, edgeMarker, fitCamera, frameOf, keepVisible, SHALLOW, STEEP, tiltFor, toScreen, toWorld, zoomAt } from '../src/render/camera';
 import { Game } from '../src/sim/game';
 import { nodeAt } from '../src/sim/network';
 import { playCalm } from './helpers/play';
 
-const frames = [frameOf({ x0: 0, y0: 0, x1: 31, y1: 19 }), frameOf({ x0: 8, y0: 5, x1: 23, y1: 14 })];
+const frames = [frameOf({ x0: 0, y0: 0, x1: 31, y1: 19 }, SHALLOW), frameOf({ x0: 8, y0: 5, x1: 23, y1: 14 }, STEEP)];
 
 test.each([
   [320, 568],
@@ -30,7 +30,7 @@ test.each([
 });
 
 test('die Stadt liegt schräg: nach rechts unten und links unten geht es gleich weit hinab', () => {
-  const cam = { scale: 40, ox: 0, oy: 0 };
+  const cam = { scale: 40, ox: 0, oy: 0, tilt: SHALLOW };
   const [o, east, south] = [toScreen(cam, 5, 5), toScreen(cam, 6, 5), toScreen(cam, 5, 6)];
   expect(east.x).toBeGreaterThan(o.x);
   expect(south.x).toBeLessThan(o.x);
@@ -38,6 +38,18 @@ test('die Stadt liegt schräg: nach rechts unten und links unten geht es gleich 
   expect(south.y).toBeCloseTo(east.y, 6);
   // Ein Feld entlang einer Strasse ist genau `scale` Pixel lang.
   expect(Math.hypot(east.x - o.x, east.y - o.y)).toBeCloseTo(40, 1);
+});
+
+test('im Hochformat ist der Blick steiler, die Stadt wird grösser und die Häuser flacher', () => {
+  expect(tiltFor(1280, 800)).toBe(SHALLOW);
+  expect(tiltFor(667, 375)).toBe(SHALLOW);
+  expect(tiltFor(375, 667)).toBe(STEEP);
+  const g = new Game(3);
+  playCalm(g, 400);
+  const scale = (tilt: typeof STEEP) => fitCamera(375, 667, cityFrame(g.net, tilt), { top: 112, bottom: 124 }).scale;
+  expect(scale(STEEP) / scale(SHALLOW)).toBeGreaterThan(1.1);
+  expect(STEEP.rise).toBeLessThan(SHALLOW.rise);
+  for (const { x, y } of [STEEP, SHALLOW]) expect(Math.hypot(x, y)).toBeCloseTo(1, 6);
 });
 
 test('ein Tipp auf die Feldmitte trifft das Feld', () => {
@@ -50,8 +62,8 @@ test('ein Tipp auf die Feldmitte trifft das Feld', () => {
 test('der Ausschnitt umfasst jedes Haus samt Dach und nutzt den Platz', () => {
   const g = new Game(3);
   playCalm(g, 400);
-  const frame = cityFrame(g.net);
-  const cam = { scale: 1, ox: 0, oy: 0 };
+  const frame = cityFrame(g.net, SHALLOW);
+  const cam = { scale: 1, ox: 0, oy: 0, tilt: SHALLOW };
   let [left, right] = [Infinity, -Infinity];
   for (let n = 0; n < 640; n++) {
     if (!g.net.isStreet(n) && !g.net.isBuilding(n)) continue;
@@ -67,7 +79,7 @@ test('der Ausschnitt umfasst jedes Haus samt Dach und nutzt den Platz', () => {
 });
 
 test('am Anfang ist der Ausschnitt nicht zu eng', () => {
-  const frame = cityFrame(new Game(3).net);
+  const frame = cityFrame(new Game(3).net, SHALLOW);
   expect(frame.x1 - frame.x0).toBeGreaterThanOrEqual(12);
   expect(frame.y1 - frame.y0).toBeGreaterThanOrEqual(6);
 });
@@ -96,7 +108,7 @@ test('Zoom hält den Punkt unter dem Zeiger fest und bleibt in den Grenzen', () 
 test('Verschieben endet am Stadtrand, und was ganz hineinpasst, bleibt zentriert', () => {
   const insets = { top: 70, bottom: 90 };
   const frame = frames[0]!;
-  const far = clampCamera({ scale: 60, ox: 9999, oy: -99999 }, 800, 600, frame, insets);
+  const far = clampCamera({ scale: 60, ox: 9999, oy: -99999, tilt: SHALLOW }, 800, 600, frame, insets);
   expect(toScreen(far, 0, 20).x).toBeCloseTo(8, 6);
   expect(toScreen(far, 32, 20).y).toBeCloseTo(600 - 90 - 8, 6);
   const fitted = fitCamera(800, 600, frame, insets);
@@ -107,7 +119,7 @@ test('Verschieben endet am Stadtrand, und was ganz hineinpasst, bleibt zentriert
 
 test('Randpfeil nur für Ziele ausserhalb des Bildes', () => {
   const view = { w: 800, h: 600, insets: { top: 70, bottom: 90 } };
-  const cam = { scale: 60, ox: 400, oy: 0 };
+  const cam = { scale: 60, ox: 400, oy: 0, tilt: SHALLOW };
   expect(edgeMarker(cam, { x: 5, y: 5 }, view)).toBeNull();
   const right = edgeMarker(cam, { x: 14, y: 1 }, view)!;
   expect(right.x).toBeLessThan(800);

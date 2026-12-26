@@ -28,7 +28,7 @@ export function drawHouse(pen: Pen, color: Color, { x, y }: Point): void {
   const paint = PAINT[color];
   const turned = chance(Math.floor(x), Math.floor(y), 7) < 0.5;
   /** `along` läuft auf dem First, `out` quer dazu nach vorne. */
-  const at = (along: number, out: number, h: number): Corner => up(turned ? [x + out, y + along] : [x + along, y + out], h);
+  const at = (along: number, out: number, h: number): Corner => up(pen, turned ? [x + out, y + along] : [x + along, y + out], h);
   walls(pen, x, y, r, wall, WALL);
   // Giebel über der Wand, die quer zum First steht
   pen.shape([at(r, -r, wall), at(r, r, wall), at(r, 0, wall + roof)], shade(WALL, turned ? -0.05 : -0.19));
@@ -39,10 +39,11 @@ export function drawHouse(pen: Pen, color: Color, { x, y }: Point): void {
   // Das Zeichen liegt auf der vorderen Dachfläche.
   const { ctx } = pen;
   const middle = at(0, eave / 2, wall + roof / 2);
-  const rise = -(eave + roof);
+  // Die Dachfläche von der Traufe zum First, geteilt durch ihre Tiefe
+  const [side, down] = [(roof * pen.rise) / eave, 1 + (roof * pen.rise) / eave];
   ctx.save();
-  if (turned) ctx.transform(0, -1, -rise / eave, roof / eave, middle[0], middle[1]);
-  else ctx.transform(1, 0, roof / eave, -rise / eave, middle[0], middle[1]);
+  if (turned) ctx.transform(0, -1, down, side, middle[0], middle[1]);
+  else ctx.transform(1, 0, side, down, middle[0], middle[1]);
   drawPictogram(pen, color, { x: 0, y: 0 }, 0.13, SYMBOL[color], paint);
   ctx.restore();
 }
@@ -53,15 +54,17 @@ export function drawShop(pen: Pen, color: Color, { x, y }: Point): void {
   walls(pen, x, y, r, h, WALL);
   for (let z = 0.08; z < h - 0.12; z += 0.17) {
     for (const u of [-0.24, 0, 0.24]) {
-      const pane = (from: Corner, to: Corner, color: string) => pen.shape([up(from, z), up(to, z), up(to, z + 0.09), up(from, z + 0.09)], color);
+      const pane = (from: Corner, to: Corner, color: string) => pen.shape([up(pen, from, z), up(pen, to, z), up(pen, to, z + 0.09), up(pen, from, z + 0.09)], color);
       pane([x + u - 0.075, y + r], [x + u + 0.075, y + r], WINDOW);
       pane([x + r, y + u - 0.075], [x + r, y + u + 0.075], shade(WINDOW, -0.16));
     }
   }
   // Dachkante, damit die Farbe auch von der Seite zu sehen ist
-  walls(pen, x - h + 0.07, y - h + 0.07, r + 0.02, 0.07, paint);
-  pen.shape(lift(square(x, y, r + 0.02), h), paint);
-  drawPictogram(pen, color, { x: x - h, y: y - h }, 0.27, SYMBOL[color], paint);
+  const [edgeX, edgeY] = up(pen, [x, y], h - 0.07);
+  walls(pen, edgeX, edgeY, r + 0.02, 0.07, paint);
+  pen.shape(lift(pen, square(x, y, r + 0.02), h), paint);
+  const [topX, topY] = up(pen, [x, y], h);
+  drawPictogram(pen, color, { x: topX, y: topY }, 0.27, SYMBOL[color], paint);
 }
 
 const LEVEL_PAINT = { calm: INK, busy: '#ff951a', over: SIGNAL.red } as const;

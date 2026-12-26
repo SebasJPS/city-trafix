@@ -20,11 +20,11 @@ function body(pen: Pen, p: Pose, length: number, width: number, tone: { side: st
   const [l, w] = [length / 2, width / 2];
   const base = outline(-l, l, w);
   pen.shape(outline(-l - 0.01, l + 0.03, w + 0.025), 'rgba(20,28,40,0.32)');
-  for (const h of [0.015, 0.035, 0.055]) pen.shape(lift(base, h), tone.side);
-  pen.shape(lift(base, 0.07), tone.top);
+  for (const h of [0.015, 0.035, 0.055]) pen.shape(lift(pen, base, h), tone.side);
+  pen.shape(lift(pen, base, 0.07), tone.top);
   const cabin = outline(-l * 0.62, l * 0.35, w * 0.8);
-  for (const h of [0.085, 0.105]) pen.shape(lift(cabin, h), GLASS);
-  pen.shape(lift(cabin, 0.12), tone.roof);
+  for (const h of [0.085, 0.105]) pen.shape(lift(pen, cabin, h), GLASS);
+  pen.shape(lift(pen, cabin, 0.12), tone.roof);
 }
 
 export const drawCar = (pen: Pen, p: Pose, color: Color): void => body(pen, p, CAR_LEN, 0.17, TONES[color]);
